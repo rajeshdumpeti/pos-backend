@@ -75,8 +75,12 @@ credentials, explain that the session ended for safety, and require sign-in.
   typed email and Remember Me state on network failure; never persist password.
 - Render one identical invalid-credentials state for unknown email and wrong
   password. `email_not_verified` navigates to the existing verification flow.
-- Remember Me changes only the absolute refresh lifetime: 7 days normally or
-  30 days when enabled. Access tokens always last 10 minutes.
+- Access tokens always last 10 minutes. The refresh session slides: each successful
+  refresh returns a new `refresh_expires_at` (now + 30 days, capped at 90 days after the
+  original sign-in). Renew the access token before it expires and on a 401 with code
+  `access_token_expired`; sign the person out only when the refresh itself fails with
+  `refresh_session_invalid`, `refresh_session_expired`, `refresh_session_replayed` or
+  `account_unavailable`.
 - Keep the access token in memory where practical. Store the refresh token only
   through the approved secure-storage abstraction backed by iOS Keychain or
   Android Keystore. Never use AsyncStorage.

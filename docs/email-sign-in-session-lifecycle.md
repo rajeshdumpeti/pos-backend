@@ -32,11 +32,18 @@ contract. Importing the app never connects to PostgreSQL.
 - JWTs contain no email, display name, role, password, provider token, or other
   profile data.
 - Refresh tokens are opaque 256-bit random bearer values. Only SHA-256 digests
-  are persisted. Sessions expire after 7 days. Authentication Contract v1.0.0
+  are persisted. A new session expires 30 days after sign-in. Authentication Contract v1.0.0
   has no Remember Me request field; either boolean value is rejected as extra input.
-- Rotation never extends the original absolute refresh expiry. Repositories do
-  not commit; the application use case commits the token replacement, encrypted
-  retry receipt, and security event atomically.
+- The refresh session is sliding (AUTH-M1). Each successful refresh extends it to
+  now + 30 days, never past 90 days after the original sign-in (absolute cap), and
+  never shortens it. The extended `refresh_expires_at` is returned in the response and
+  in an idempotent retry. After 30 idle days since the last refresh the session is
+  expired. Sign out, sign out everywhere, a password change and replay detection still
+  end a session at once. Repositories do not commit; the application use case commits
+  the token replacement (with the new expiry), encrypted retry receipt, and security
+  event atomically.
+- Every `/api/v1` response, success or error, carries `Cache-Control: no-store` and
+  `Pragma: no-cache` (a middleware around the whole application).
 - `Idempotency-Key` is required only for refresh. A retry with the same old token
   and key within five minutes returns the exact prior encrypted response. Reuse
   with another key, or after the receipt window, is replay: the token family is
@@ -97,7 +104,7 @@ value.
 ## Validation
 
 Unit tests use deterministic clocks and in-process repositories/doubles. They
-cover token expiry and tampering, seven-day duration, enumeration resistance,
+cover token expiry and tampering, 30-day initial duration, enumeration resistance,
 rotation, exact retry, replay-family revocation, idempotent logout, secret-safe
 errors, HTTP caching, OpenAPI, and configuration. PostgreSQL integration uses
 the repository's opt-in `POS_TEST_DATABASE_URL` convention and must never target

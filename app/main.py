@@ -16,7 +16,7 @@ from app.config import AuthenticationLegalConsentMode, Settings, load_settings
 from app.core.authentication_security import AuthenticationSecurityMiddleware
 from app.infrastructure.authentication.abuse_control import compose_admission
 from app.infrastructure.authentication.registration import SafeAuthenticationEventLogger
-from app.core import configure_cors, configure_request_ids
+from app.core import NoStoreMiddleware, configure_cors, configure_request_ids
 from app.infrastructure import (
     InMemoryResourceStore,
     InMemoryResourceUnitOfWorkFactory,
@@ -69,6 +69,7 @@ def create_app(
     )
     configure_cors(application, resolved_settings)
     configure_request_ids(application)
+    application.add_middleware(NoStoreMiddleware)
     register_exception_handlers(application)
 
     if resource_unit_of_work_factory is None:

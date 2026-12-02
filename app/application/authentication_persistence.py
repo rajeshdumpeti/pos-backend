@@ -167,6 +167,7 @@ class RefreshSessionRepository(Protocol):
         expected_digest: str,
         replacement_digest: str,
         used_at: datetime,
+        expires_at: datetime | None = None,
     ) -> bool: ...
     def revoke(
         self, session_id: RefreshSessionId, revoked_at: datetime, reason: str

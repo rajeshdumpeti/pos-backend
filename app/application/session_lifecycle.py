@@ -113,7 +113,10 @@ class RefreshReceiptCipher(Protocol):
 @dataclass(frozen=True, slots=True)
 class SessionPolicy:
     access_lifetime: timedelta = timedelta(minutes=10)
-    refresh_lifetime: timedelta = timedelta(days=7)
+    # Sliding refresh session: a new session lasts 30 days from sign-in, and each successful
+    # refresh extends it to now + 30 days, never past 90 days after the original sign-in.
+    refresh_sliding_lifetime: timedelta = timedelta(days=30)
+    refresh_absolute_lifetime: timedelta = timedelta(days=90)
     retry_receipt_lifetime: timedelta = timedelta(minutes=5)
 
 
@@ -304,7 +307,10 @@ class EmailSessionService:
                 session_id = RefreshSessionId(self._identifier_factory())
                 family_id = self._identifier_factory()
                 refresh_token = self._refresh_tokens.issue()
-                refresh_expires_at = now + self._policy.refresh_lifetime
+                refresh_expires_at = min(
+                    now + self._policy.refresh_sliding_lifetime,
+                    now + self._policy.refresh_absolute_lifetime,
+                )
                 session = RefreshSessionRecord(
                     id=session_id,
                     user_account_id=account.id,
@@ -447,8 +453,20 @@ class EmailSessionService:
                     raise RefreshSessionInvalidError("Refresh session is invalid")
                 replacement = self._refresh_tokens.issue()
                 replacement_digest = self._refresh_tokens.digest(replacement)
+                # Slide the window, capped at 90 days from the original sign-in. It never shrinks.
+                refresh_expires_at = max(
+                    session.expires_at,
+                    min(
+                        now + self._policy.refresh_sliding_lifetime,
+                        session.created_at + self._policy.refresh_absolute_lifetime,
+                    ),
+                )
                 if not unit.refresh_sessions.replace_token(
-                    session.id, digest, replacement_digest, now
+                    session.id,
+                    digest,
+                    replacement_digest,
+                    now,
+                    expires_at=refresh_expires_at,
                 ):
                     raise RefreshSessionInvalidError("Refresh session is invalid")
                 assert account is not None
@@ -463,7 +481,7 @@ class EmailSessionService:
                     replacement,
                     "Bearer",
                     access_expires_at,
-                    session.expires_at,
+                    refresh_expires_at,
                     account.id,
                     session.id,
                     not self._onboarding_complete(
