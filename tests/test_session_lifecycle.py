@@ -1,7 +1,7 @@
 """Application transaction tests for sign-in, refresh rotation, and replay."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -121,7 +121,9 @@ class Sessions:
     def get_for_update(self, session_id):
         return self.records.get(session_id)
 
-    def replace_token(self, session_id, expected_digest, replacement_digest, used_at):
+    def replace_token(
+        self, session_id, expected_digest, replacement_digest, used_at, expires_at=None
+    ):
         from dataclasses import replace
 
         record = self.records.get(session_id)
@@ -132,7 +134,10 @@ class Sessions:
         ):
             return False
         self.records[session_id] = replace(
-            record, current_token_digest=replacement_digest, last_used_at=used_at
+            record,
+            current_token_digest=replacement_digest,
+            last_used_at=used_at,
+            expires_at=record.expires_at if expires_at is None else expires_at,
         )
         return True
 
@@ -266,6 +271,7 @@ def service(
     event_logger=None,
     receipt_cipher=None,
     verification_continuation=None,
+    clock=None,
 ):
     policy = SessionPolicy()
     return EmailSessionService(
@@ -280,11 +286,11 @@ def service(
         policy,
         verification_continuation=verification_continuation,
         event_logger=event_logger,
-        clock=lambda: NOW,
+        clock=clock or (lambda: NOW),
     )
 
 
-def test_sign_in_is_enumeration_safe_and_refresh_is_seven_days():
+def test_sign_in_is_enumeration_safe_and_refresh_is_thirty_days():
     state = State()
     sessions = service(state)
     with pytest.raises(InvalidCredentialsError):
@@ -293,7 +299,7 @@ def test_sign_in_is_enumeration_safe_and_refresh_is_seven_days():
     result = sessions.sign_in(
         SignInCommand("PERSON@example.test", "correct", "request-2")
     )
-    assert (result.refresh_expires_at - NOW).days == 7
+    assert result.refresh_expires_at - NOW == timedelta(days=30)
     assert (result.access_expires_at - NOW).seconds == 600
     assert state.commits == 1
     assert len(state.sessions.records) == 1
@@ -518,3 +524,155 @@ def test_diagnostics_are_allow_listed_and_emit_once_without_credentials():
         }
     ]
     assert "must_never_appear" not in repr(logger.events)
+
+
+class Clock:
+    def __init__(self):
+        self.now = NOW
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, **delta):
+        self.now = self.now + timedelta(**delta)
+
+
+def test_each_refresh_slides_the_session_to_thirty_days():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    assert signed_in.refresh_expires_at == NOW + timedelta(days=30)
+
+    clock.advance(minutes=11)
+    first = sessions.refresh(RefreshCommand(signed_in.refresh_token, "slide-1", "r1"))
+    assert first.refresh_expires_at == clock.now + timedelta(days=30)
+    stored = next(iter(state.sessions.records.values()))
+    assert stored.expires_at == first.refresh_expires_at
+
+    clock.advance(days=10)
+    second = sessions.refresh(RefreshCommand(first.refresh_token, "slide-2", "r2"))
+    assert second.refresh_expires_at == clock.now + timedelta(days=30)
+    assert second.refresh_expires_at > first.refresh_expires_at
+    assert next(iter(state.sessions.records.values())).expires_at == second.refresh_expires_at
+
+
+def test_a_new_session_is_alive_at_29_days_and_expired_at_30_without_any_refresh():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    clock.advance(days=29)
+    refreshed = sessions.refresh(RefreshCommand(signed_in.refresh_token, "late-1", "r1"))
+    assert refreshed.refresh_expires_at == clock.now + timedelta(days=30)
+
+    other_clock = Clock()
+    other_state = State()
+    other = service(other_state, clock=other_clock)
+    idle = other.sign_in(SignInCommand("person@example.test", "correct", "sign-in-2"))
+    other_clock.advance(days=30)
+    with pytest.raises(RefreshSessionExpiredError):
+        other.refresh(RefreshCommand(idle.refresh_token, "late-2", "r2"))
+
+
+def test_a_session_used_every_few_days_stays_alive_until_the_ninety_day_cap():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    result = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    refreshes = 0
+    while True:
+        clock.advance(days=5)
+        try:
+            result = sessions.refresh(
+                RefreshCommand(result.refresh_token, f"loop-{refreshes}", f"r{refreshes}")
+            )
+        except RefreshSessionExpiredError:
+            break
+        refreshes += 1
+        assert result.refresh_expires_at <= NOW + timedelta(days=90)
+    # 5 day steps: refreshes work through day 85 (17 of them); at day 90 the cap has been reached.
+    assert refreshes == 17
+    assert clock.now - NOW == timedelta(days=90)
+
+
+def test_the_cap_limits_the_extension_but_never_shortens_a_session():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    record = next(iter(state.sessions.records.values()))
+    # Keep the session alive up to day 80 by stretching its stored expiry as earlier refreshes would.
+    state.sessions.records[record.id] = replace(record, expires_at=NOW + timedelta(days=89))
+    clock.advance(days=80)
+    capped = sessions.refresh(RefreshCommand(signed_in.refresh_token, "cap", "cap"))
+    assert capped.refresh_expires_at == NOW + timedelta(days=90)
+    clock.advance(days=9, hours=23)
+    again = sessions.refresh(RefreshCommand(capped.refresh_token, "cap2", "cap2"))
+    assert again.refresh_expires_at == NOW + timedelta(days=90)
+
+
+def test_a_session_idle_for_thirty_days_after_a_refresh_has_expired():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    clock.advance(minutes=11)
+    refreshed = sessions.refresh(RefreshCommand(signed_in.refresh_token, "idle-1", "r1"))
+    clock.advance(days=30)
+    with pytest.raises(RefreshSessionExpiredError):
+        sessions.refresh(RefreshCommand(refreshed.refresh_token, "idle-2", "r2"))
+
+
+def test_replay_still_revokes_the_family_after_a_sliding_refresh():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    clock.advance(minutes=11)
+    sessions.refresh(RefreshCommand(signed_in.refresh_token, "first", "r1"))
+    clock.advance(days=1)
+    with pytest.raises(RefreshSessionReplayedError):
+        sessions.refresh(RefreshCommand(signed_in.refresh_token, "other", "r2"))
+    record = next(iter(state.sessions.records.values()))
+    assert record.revocation_reason == "refresh_replay"
+    # The extended expiry does not rescue a revoked session: the family stays revoked.
+    clock.advance(minutes=1)
+    with pytest.raises(RefreshSessionReplayedError):
+        sessions.refresh(RefreshCommand(signed_in.refresh_token, "again", "r3"))
+    assert next(iter(state.sessions.records.values())).revoked_at is not None
+
+
+def test_an_idempotent_retry_returns_the_same_extended_expiry():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    clock.advance(minutes=11)
+    first = sessions.refresh(RefreshCommand(signed_in.refresh_token, "same-key", "r1"))
+    clock.advance(seconds=20)
+    retry = sessions.refresh(RefreshCommand(signed_in.refresh_token, "same-key", "r2"))
+    assert retry == first
+    assert retry.refresh_expires_at == NOW + timedelta(minutes=11, days=30)
+
+
+def test_sign_out_and_sign_out_everywhere_end_a_slid_session_at_once():
+    clock = Clock()
+    state = State()
+    sessions = service(state, clock=clock)
+    signed_in = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in"))
+    clock.advance(minutes=11)
+    refreshed = sessions.refresh(RefreshCommand(signed_in.refresh_token, "slid", "r1"))
+    sessions.logout_current(refreshed.access_token, "logout")
+    with pytest.raises(AccessTokenInvalidError):
+        sessions.current(refreshed.access_token, "after-logout")
+    with pytest.raises(RefreshSessionInvalidError):
+        sessions.refresh(RefreshCommand(refreshed.refresh_token, "after", "r2"))
+
+    again = sessions.sign_in(SignInCommand("person@example.test", "correct", "sign-in-2"))
+    clock.advance(minutes=11)
+    slid = sessions.refresh(RefreshCommand(again.refresh_token, "slid-2", "r3"))
+    sessions.logout_all(slid.access_token, "logout-all")
+    with pytest.raises(AccessTokenInvalidError):
+        sessions.current(slid.access_token, "after-all")
+    assert all(record.revoked_at for record in state.sessions.records.values())

@@ -619,7 +619,14 @@ class SqlAlchemyRefreshSessionRepository:
         expected_digest: str,
         replacement_digest: str,
         used_at: datetime,
+        expires_at: datetime | None = None,
     ) -> bool:
+        values: dict[str, object] = {
+            "current_token_digest": replacement_digest,
+            "last_used_at": used_at,
+        }
+        if expires_at is not None:
+            values["expires_at"] = expires_at
         try:
             result = self._session.execute(
                 update(RefreshSessionModel)
@@ -628,10 +635,7 @@ class SqlAlchemyRefreshSessionRepository:
                     RefreshSessionModel.current_token_digest == expected_digest,
                     RefreshSessionModel.revoked_at.is_(None),
                 )
-                .values(
-                    current_token_digest=replacement_digest,
-                    last_used_at=used_at,
-                )
+                .values(**values)
             )
         except IntegrityError as error:
             _raise_integrity_error(error)

@@ -165,8 +165,8 @@ duplicate email is sent during the existing cooldown. A client that receives a
 superseded flow restarts at Sign In. Verification never creates a session.
 
 Remember Me is absent from v1.0.0. Do not render it or submit it. Extra fields,
-including `remember_me`, are rejected. Refresh sessions have a seven-day absolute
-lifetime; access tokens last ten minutes. `onboarding_required` is the only
+including `remember_me`, are rejected. Refresh sessions last 30 days from sign-in and slide
+forward on each refresh (90-day cap, AUTH-M1); access tokens last ten minutes. `onboarding_required` is the only
 backend routing signal. Backend does not choose a mobile screen; Product and
 Frontend own the exact onboarding or authenticated-home destination.
 
