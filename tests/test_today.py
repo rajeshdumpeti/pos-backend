@@ -109,6 +109,19 @@ def test_up_next_maximum_labels_ties_and_completion_exclusion():
     assert today([item(1)]).up_next.state == "empty"
 
 
+def test_up_next_hidden_count_counts_only_scheduled_items_past_the_four_shown():
+    scheduled = [item(n, start=NOW + timedelta(hours=n)) for n in range(1, 8)]
+    unscheduled = [item(20), item(21)]
+    completed = [item(30, start=NOW + timedelta(hours=9), complete=True)]
+    result = today(scheduled + unscheduled + completed).up_next
+    assert len(result.items) == 4
+    # Seven scheduled, four shown. Unscheduled and completed items never belong in Up Next.
+    assert result.hidden_count == 3
+    assert today(scheduled[:4]).up_next.hidden_count == 0
+    assert today(scheduled[:5]).up_next.hidden_count == 1
+    assert today([item(1)]).up_next.hidden_count == 0
+
+
 def test_priorities_wins_and_unsupported_measurements():
     active = [item(i, priority=True) for i in range(1, 6)]
     completed = [

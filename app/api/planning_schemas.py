@@ -239,6 +239,13 @@ class UpNextSectionResponse(ClosedSchema):
     state: SectionState
     items: list[UpNextItemResponse] = Field(max_length=4)
     action: ActionIdentifier
+    hidden_count: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many more upcoming scheduled items today did not fit in the four shown."
+        ),
+    )
 
 
 class PrioritySectionResponse(ClosedSchema):
