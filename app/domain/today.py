@@ -165,6 +165,8 @@ class UpNextSection:
     state: SectionState
     items: tuple[UpNextItem, ...]
     action: ActionIdentifier
+    # Upcoming scheduled items that qualify for Up Next but fall past the 4 shown.
+    hidden_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -345,10 +347,11 @@ def aggregate(
             for item in eligible
         ),
     )
-    scheduled = sorted(
+    scheduled_all = sorted(
         (item for item in active if item.intent.scheduled_start_at is not None),
         key=lambda item: (item.intent.scheduled_start_at, str(item.id)),
-    )[:4]
+    )
+    scheduled = scheduled_all[:4]
     next_seen = False
     upcoming = []
     for item in scheduled:
@@ -388,6 +391,7 @@ def aggregate(
             SectionState.AVAILABLE if upcoming else SectionState.EMPTY,
             tuple(upcoming),
             ActionIdentifier.CREATE,
+            len(scheduled_all) - len(scheduled),
         ),
         ItemSection(
             SectionState.AVAILABLE if top else SectionState.EMPTY,

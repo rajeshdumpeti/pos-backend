@@ -257,6 +257,11 @@ def test_openapi_named_closed_schemas_and_operation_ids():
     ):
         inspect(name)
     assert "departure" not in json.dumps(components["TodayResponse"])
+    # hidden_count is additive and optional, so older clients can ignore it.
+    up_next = components["UpNextSectionResponse"]
+    assert "hidden_count" in up_next["properties"]
+    assert "hidden_count" not in up_next["required"]
+    assert up_next["properties"]["hidden_count"]["minimum"] == 0
 
 
 def test_diagnostics_allowlist_does_not_accept_private_values(caplog):
