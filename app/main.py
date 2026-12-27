@@ -40,6 +40,10 @@ from app.infrastructure.notifications import compose_notifications
 from app.api.routes.notifications import create_notification_router
 from app.api.routes.features import create_features_router
 from app.application.feature_flags import FeatureFlagService
+from app.application.programs import ProgramService
+from app.infrastructure.programs import compose_programs
+from app.api.program_errors import register_program_errors
+from app.api.routes.programs import create_programs_router
 
 
 AUTHENTICATION_CONTRACT_VERSION = "1.1.0"
@@ -54,6 +58,7 @@ def create_app(
     onboarding_service: OnboardingService | None = None,
     plan_service: PlanService | None = None,
     notification_service: NotificationService | None = None,
+    program_service: ProgramService | None = None,
 ) -> FastAPI:
     """Compose one isolated FastAPI application from concrete local dependencies."""
     resolved_settings = app_settings if app_settings is not None else load_settings()
@@ -71,6 +76,7 @@ def create_app(
     configure_request_ids(application)
     application.add_middleware(NoStoreMiddleware)
     register_exception_handlers(application)
+    register_program_errors(application)
 
     if resource_unit_of_work_factory is None:
         resource_store = InMemoryResourceStore()
@@ -233,6 +239,17 @@ def create_app(
         )
     )
 
+    if program_service is None and onboarding_composition is not None:
+        program_service = compose_programs(onboarding_composition.engine)
+    application.include_router(
+        create_programs_router(
+            program_service,
+            onboarding_service,
+            email_session_service,
+            enabled=resolved_settings.programs_enabled,
+        )
+    )
+
     def authentication_contract_openapi() -> dict[str, object]:
         if application.openapi_schema is None:
             schema = get_openapi(
@@ -246,6 +263,7 @@ def create_app(
             schema["x-pos-today-contract-version"] = "1.0"
             schema["x-pos-plan-contract-version"] = "1.0"
             schema["x-pos-inbox-contract-version"] = "1.0"
+            schema["x-pos-programs-contract-version"] = "1.0"
             application.openapi_schema = schema
         return application.openapi_schema
 

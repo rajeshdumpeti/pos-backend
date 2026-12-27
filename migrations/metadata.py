@@ -7,6 +7,7 @@ from app.infrastructure import (
     planning_models,
     job_models,
     notification_models,
+    program_models,
 )
 
 
@@ -23,3 +24,5 @@ _ = job_models
 
 
 _ = notification_models
+
+_ = program_models
