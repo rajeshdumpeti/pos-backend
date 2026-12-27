@@ -202,6 +202,8 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "end_program",
         "log_program_day",
         "get_program_week",
+        "get_water",
+        "set_water_day",
     ]
     assert len(operation_ids) == len(set(operation_ids))
     assert schema["paths"]["/health"]["get"]["tags"] == ["Health"]
