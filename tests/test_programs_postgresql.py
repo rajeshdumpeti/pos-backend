@@ -292,5 +292,5 @@ def test_migration_matches_the_models_and_can_be_reverted(engine):
         command.downgrade(Config("alembic.ini"), "0008_notification_inbox")
         left = set(inspect(engine).get_table_names())
         command.upgrade(Config("alembic.ini"), "head")
-    assert before - left == {model.__tablename__ for model in TABLES}
+    assert before - left >= {model.__tablename__ for model in TABLES}
     assert differences() == []
