@@ -167,6 +167,7 @@ class Settings(DatabaseSettings):
     voice_entry_allowlist: frozenset[UUID] = frozenset()
     programs_enabled: bool = False
     water_enabled: bool = False
+    workout_enabled: bool = False
 
     @model_validator(mode="after")
     def validate_configuration(self) -> Self:
@@ -658,6 +659,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         voice_entry_allowlist=_parse_voice_entry_allowlist(source),
         programs_enabled=_parse_bool(source, "PROGRAMS_ENABLED", False),
         water_enabled=_parse_bool(source, "WATER_ENABLED", False),
+        workout_enabled=_parse_bool(source, "WORKOUT_ENABLED", False),
     )
 
 
