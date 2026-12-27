@@ -192,6 +192,16 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "mark_all_notifications_read",
         "mark_notification_read",
         "get_feature_flags",
+        "get_programs_overview",
+        "create_program",
+        "get_program",
+        "edit_program",
+        "delete_program",
+        "pause_program",
+        "resume_program",
+        "end_program",
+        "log_program_day",
+        "get_program_week",
     ]
     assert len(operation_ids) == len(set(operation_ids))
     assert schema["paths"]["/health"]["get"]["tags"] == ["Health"]

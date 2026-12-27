@@ -90,6 +90,12 @@ def test_declarative_base_uses_canonical_authentication_metadata():
         "background_jobs",
         "account_timezones",
         "notifications",
+        "programs",
+        "program_habits",
+        "program_habit_targets",
+        "program_pauses",
+        "program_days",
+        "program_day_entries",
     }
 
 
@@ -148,7 +154,7 @@ def test_alembic_configuration_and_single_baseline_head_load():
     script = ScriptDirectory.from_config(config)
 
     assert Path(script.dir).resolve() == (ROOT / "migrations").resolve()
-    assert script.get_heads() == ["0008_notification_inbox"]
+    assert script.get_heads() == ["0009_programs"]
     revision = script.get_revision("0001_migration_foundation")
     assert revision is not None
     assert revision.down_revision is None
