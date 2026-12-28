@@ -133,6 +133,12 @@ class PlanNotificationIntegration:
             )
         )
 
+    def removed(self, unit: PlanUnitOfWork, item: PlanItem, now: datetime) -> None:
+        """A deleted item never reminds. Messages already in the inbox stay readable."""
+        cast(InboxUnitOfWork, unit).inbox.cancel_jobs(
+            item.user_account_id, PLAN_EVENT, now, item.id
+        )
+
 
 class NotificationService:
     def __init__(

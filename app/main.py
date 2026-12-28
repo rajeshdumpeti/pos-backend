@@ -295,6 +295,7 @@ def create_app(
                 AUTHENTICATION_CONTRACT_VERSION
             )
             schema["x-pos-today-contract-version"] = "1.0"
+            schema["x-pos-today-board-contract-version"] = "1.0"
             schema["x-pos-plan-contract-version"] = "1.0"
             schema["x-pos-inbox-contract-version"] = "1.0"
             schema["x-pos-programs-contract-version"] = "1.0"
