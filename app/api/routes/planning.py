@@ -12,11 +12,15 @@ from app.api.planning_schemas import (
     UpdatePlanItemRequest,
     CompletePlanItemRequest,
     PlanItemResponse,
+    RemovePlanItemQuery,
+    ReopenPlanItemRequest,
+    TodayBoardResponse,
     TodayResponse,
     TodayTimezoneQuery,
 )
 from app.application.planning import PlanService, normalize_entry_source
 from app.application.today import TodayService
+from app.application.today_board import TodayBoard, TodayBoardService
 from app.application.plan_selected_date import PlanSelectedDateService
 from app.api.plan_read_schemas import PlanSelectedDateQuery, PlanSelectedDateResponse
 from app.application.onboarding import OnboardingDependencyUnavailableError
@@ -34,6 +38,22 @@ def _response(item: PlanItem) -> PlanItemResponse:
         created_at=item.created_at,
         updated_at=item.updated_at,
         version=item.version
+    )
+
+
+def _board_response(board: TodayBoard) -> TodayBoardResponse:
+    return TodayBoardResponse(
+        contract_version="1.0",
+        generated_at=board.generated_at,
+        timezone=board.timezone,
+        local_date=board.local_date,
+        items=[_response(item) for item in board.items],
+        item_count=board.item_count,
+        completed_count=board.completed_count,
+        days=[asdict(day) for day in board.days],
+        earlier=[_response(item) for item in board.earlier],
+        earlier_count=board.earlier_count,
+        actions=list(board.actions),
     )
 
 
@@ -198,6 +218,91 @@ def create_planning_router(
                 plan_item_id,
                 payload.expected_version,
                 get_request_id(request),
+            )
+        )
+
+    @router.post(
+        "/api/v1/plan/items/{plan_item_id}/reopen",
+        operation_id="reopen_plan_item",
+        response_model=PlanItemResponse,
+        responses=responses(200),
+        summary="Undo a completion",
+        description=(
+            "Safe to repeat: an item that is already open is returned unchanged. "
+            "A reminder is planned again when the start is still ahead."
+        ),
+    )
+    def reopen(
+        plan_item_id: UUID,
+        payload: ReopenPlanItemRequest,
+        request: Request,
+        response: Response,
+        state: Annotated[OnboardingState, Depends(gate)],
+    ):
+        no_store(response)
+        return _response(
+            service().reopen(
+                state.user_account_id,
+                plan_item_id,
+                payload.expected_version,
+                payload.is_priority,
+                get_request_id(request),
+            )
+        )
+
+    @router.delete(
+        "/api/v1/plan/items/{plan_item_id}",
+        status_code=204,
+        operation_id="remove_plan_item",
+        response_class=Response,
+        responses=responses(204),
+        summary="Delete one item for good",
+        description=(
+            "There is no undo, so the app asks first. A repeated delete answers 404. "
+            "Waiting reminders are cancelled; messages already in the inbox stay."
+        ),
+    )
+    def remove(
+        plan_item_id: UUID,
+        request: Request,
+        query: Annotated[RemovePlanItemQuery, Query()],
+        state: Annotated[OnboardingState, Depends(gate)],
+    ):
+        service().remove(
+            state.user_account_id,
+            plan_item_id,
+            query.expected_version,
+            get_request_id(request),
+        )
+        response = Response(status_code=204)
+        no_store(response)
+        return response
+
+    @router.get(
+        "/api/v1/today/board",
+        operation_id="get_today_board",
+        response_model=TodayBoardResponse,
+        responses={
+            code: value
+            for code, value in responses(200).items()
+            if code not in (404, 409)
+        },
+        summary="Today's list, the last 7 days and what is still open from before",
+        description=(
+            "Read-only and never cached. Facts only: the app decides the words and the "
+            "next step. The day follows the requested timezone."
+        ),
+    )
+    def board(
+        request: Request,
+        response: Response,
+        query: Annotated[TodayTimezoneQuery, Query()],
+        state: Annotated[OnboardingState, Depends(gate)],
+    ) -> TodayBoardResponse:
+        no_store(response)
+        return _board_response(
+            TodayBoardService(service()).get(
+                state.user_account_id, query.timezone, get_request_id(request)
             )
         )
 

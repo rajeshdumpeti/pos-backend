@@ -48,12 +48,19 @@ class PlanRepository(Protocol):
     ) -> PlanItem | None: ...
     def add(self, item: PlanItem) -> None: ...
     def update(self, item: PlanItem, expected_version: int) -> bool: ...
+    def remove(self, item: PlanItem) -> bool: ...
     def selected_date_facts(
         self, account_id: UUID, selected_date: date
     ) -> list[PlanItem]: ...
     def today_facts(
         self, account_id: UUID, local_date: date, start: datetime, end: datetime
     ) -> list[PlanItem]: ...
+    def day_counts(
+        self, account_id: UUID, first: date, last: date
+    ) -> dict[date, tuple[int, int]]: ...
+    def open_before(
+        self, account_id: UUID, day: date, limit: int
+    ) -> tuple[int, list[PlanItem]]: ...
     def receipt(
         self, account_id: UUID, operation: str, key: str
     ) -> CreationReceipt | None: ...
@@ -85,6 +92,7 @@ class PlanMutationIntegration(Protocol):
         item: PlanItem,
         now: datetime,
     ) -> None: ...
+    def removed(self, unit: PlanUnitOfWork, item: PlanItem, now: datetime) -> None: ...
 
 
 class PlanDiagnostic(Protocol):
@@ -260,3 +268,53 @@ class PlanService:
             unit.commit()
             self._emit("plan_item_complete", request_id, item)
             return item
+
+    def reopen(
+        self,
+        account_id: UUID,
+        item_id: UUID,
+        expected_version: int,
+        is_priority: bool,
+        request_id: str,
+    ) -> PlanItem:
+        """Undo a completion. Completing cleared the priority, so the caller says what it was."""
+        with self.factory(request_id) as unit:
+            if self.integration:
+                self.integration.prepare(unit, account_id)
+            current = self._get(unit, account_id, item_id, lock=True)
+            if current.completed_at is None:
+                return current
+            if current.version != expected_version:
+                raise PlanConflictError("Plan item version conflicts")
+            now = utc(self.clock())
+            item = replace(
+                current,
+                completed_at=None,
+                updated_at=now,
+                version=current.version + 1,
+                intent=replace(current.intent, is_priority=is_priority),
+            )
+            if not unit.plans.update(item, current.version):
+                raise PlanConflictError("Plan item version conflicts")
+            if self.integration:
+                self.integration.changed(unit, current, item, now)
+            unit.commit()
+            self._emit("plan_item_reopen", request_id, item)
+            return item
+
+    def remove(
+        self, account_id: UUID, item_id: UUID, expected_version: int, request_id: str
+    ) -> None:
+        """Delete one item for good. A changed item is a conflict, so nothing newer is lost."""
+        with self.factory(request_id) as unit:
+            if self.integration:
+                self.integration.prepare(unit, account_id)
+            current = self._get(unit, account_id, item_id, lock=True)
+            if current.version != expected_version:
+                raise PlanConflictError("Plan item version conflicts")
+            if self.integration:
+                self.integration.removed(unit, current, utc(self.clock()))
+            if not unit.plans.remove(current):
+                raise PlanConflictError("Plan item version conflicts")
+            unit.commit()
+            self._emit("plan_item_remove", request_id, current)

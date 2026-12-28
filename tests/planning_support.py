@@ -33,6 +33,35 @@ class Repository:
         self.store.items[item.id] = item
         return True
 
+    def remove(self, item):
+        current = self.get(item.user_account_id, item.id)
+        if not current or current.version != item.version:
+            return False
+        del self.store.items[item.id]
+        return True
+
+    def day_counts(self, account_id, first, last):
+        counts = {}
+        for item in self.store.items.values():
+            day = item.intent.scheduled_for_date
+            if item.user_account_id == account_id and first <= day <= last:
+                total, completed = counts.get(day, (0, 0))
+                counts[day] = (total + 1, completed + (item.completed_at is not None))
+        return counts
+
+    def open_before(self, account_id, day, limit):
+        items = sorted(
+            (
+                item
+                for item in self.store.items.values()
+                if item.user_account_id == account_id
+                and item.intent.scheduled_for_date < day
+                and item.completed_at is None
+            ),
+            key=lambda item: (-item.intent.scheduled_for_date.toordinal(), item.id.hex),
+        )
+        return len(items), items[:limit]
+
     def selected_date_facts(self, account_id, day):
         return [
             item

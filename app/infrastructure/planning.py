@@ -10,7 +10,7 @@ import json
 import logging
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update, or_, and_
+from sqlalchemy import select, update, delete, func, or_, and_
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.application.planning import CreationReceipt, PlanService, normalize_entry_source
@@ -139,6 +139,16 @@ class SqlAlchemyPlanRepository:
         )
         return result.rowcount == 1
 
+    def remove(self, item: PlanItem) -> bool:
+        result = self._session.execute(
+            delete(PlanItemModel).where(
+                PlanItemModel.user_account_id == item.user_account_id,
+                PlanItemModel.id == item.id,
+                PlanItemModel.version == item.version,
+            )
+        )
+        return result.rowcount == 1
+
     def _list(self, query) -> list[PlanItem]:
         return [
             _record({c.name: getattr(model, c.name) for c in model.__table__.columns})
@@ -172,6 +182,42 @@ class SqlAlchemyPlanRepository:
                 ),
             )
         )
+
+    def day_counts(
+        self, account_id: UUID, first: date, last: date
+    ) -> dict[date, tuple[int, int]]:
+        rows = self._session.execute(
+            select(
+                PlanItemModel.scheduled_for_date,
+                func.count(),
+                func.count(PlanItemModel.completed_at),
+            )
+            .where(
+                PlanItemModel.user_account_id == account_id,
+                PlanItemModel.scheduled_for_date.between(first, last),
+            )
+            .group_by(PlanItemModel.scheduled_for_date)
+        )
+        return {day: (total, completed) for day, total, completed in rows}
+
+    def open_before(
+        self, account_id: UUID, day: date, limit: int
+    ) -> tuple[int, list[PlanItem]]:
+        unfinished = (
+            PlanItemModel.user_account_id == account_id,
+            PlanItemModel.scheduled_for_date < day,
+            PlanItemModel.completed_at.is_(None),
+        )
+        count = self._session.scalar(
+            select(func.count()).select_from(PlanItemModel).where(*unfinished)
+        )
+        items = self._list(
+            select(PlanItemModel)
+            .where(*unfinished)
+            .order_by(PlanItemModel.scheduled_for_date.desc(), PlanItemModel.id)
+            .limit(limit)
+        )
+        return count or 0, items
 
     def receipt(
         self, account_id: UUID, operation: str, key: str
@@ -261,6 +307,9 @@ class SafePlanDiagnostic:
             "plan_item_create",
             "plan_item_update",
             "plan_item_complete",
+            "plan_item_reopen",
+            "plan_item_remove",
+            "today_board_read",
         }:
             return
         extra: dict[str, object] = {

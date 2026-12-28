@@ -141,6 +141,18 @@ class CompletePlanItemRequest(ClosedSchema):
     expected_version: int = Field(ge=1, strict=True)
 
 
+class ReopenPlanItemRequest(ClosedSchema):
+    expected_version: int = Field(ge=1, strict=True)
+    is_priority: StrictBool = Field(
+        default=False,
+        description="Whether the item was a priority before it was completed.",
+    )
+
+
+class RemovePlanItemQuery(ClosedSchema):
+    expected_version: int = Field(ge=1)
+
+
 class PlanItemResponse(ClosedSchema):
     id: UUID
     title: str
@@ -288,3 +300,32 @@ class TodayResponse(ClosedSchema):
     top_priorities: PrioritySectionResponse
     wins: WinsSectionResponse
     capabilities: CapabilitiesResponse
+
+
+class TodayBoardDayResponse(ClosedSchema):
+    local_date: date
+    item_count: int = Field(ge=0)
+    completed_count: int = Field(ge=0)
+
+
+class TodayBoardResponse(ClosedSchema):
+    contract_version: Literal["1.0"]
+    generated_at: datetime
+    timezone: str
+    local_date: date
+    items: list[PlanItemResponse] = Field(
+        description="Today's items in Plan's order: timed, untimed, completed. At most 100."
+    )
+    item_count: int = Field(ge=0, description="All of today's items, listed or not.")
+    completed_count: int = Field(ge=0)
+    days: list[TodayBoardDayResponse] = Field(
+        min_length=7,
+        max_length=7,
+        description="The last 7 days, oldest first, today last. Counts show how each "
+        "day looks now. A day with no items has nothing to say, which is not a failure.",
+    )
+    earlier: list[PlanItemResponse] = Field(
+        description="Unfinished items of earlier days, newest first. At most 20."
+    )
+    earlier_count: int = Field(ge=0)
+    actions: list[ActionIdentifier]
