@@ -168,6 +168,7 @@ class Settings(DatabaseSettings):
     programs_enabled: bool = False
     water_enabled: bool = False
     workout_enabled: bool = False
+    focus_enabled: bool = False
 
     @model_validator(mode="after")
     def validate_configuration(self) -> Self:
@@ -660,6 +661,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         programs_enabled=_parse_bool(source, "PROGRAMS_ENABLED", False),
         water_enabled=_parse_bool(source, "WATER_ENABLED", False),
         workout_enabled=_parse_bool(source, "WORKOUT_ENABLED", False),
+        focus_enabled=_parse_bool(source, "FOCUS_ENABLED", False),
     )
 
 
