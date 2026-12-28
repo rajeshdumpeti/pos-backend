@@ -159,5 +159,5 @@ def test_migration_matches_the_model_and_can_be_reverted(engine):
         command.downgrade(Config("alembic.ini"), "0009_programs")
         left = set(inspect(engine).get_table_names())
         command.upgrade(Config("alembic.ini"), "head")
-    assert before - left == {"water_days"}
+    assert before - left >= {"water_days"}
     assert differences() == []

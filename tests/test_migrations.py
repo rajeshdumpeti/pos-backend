@@ -97,6 +97,16 @@ def test_declarative_base_uses_canonical_authentication_metadata():
         "program_days",
         "program_day_entries",
         "water_days",
+        "workout_plans",
+        "workout_plan_schedules",
+        "workout_plan_sessions",
+        "workout_plan_exercises",
+        "workouts",
+        "workout_entries",
+        "workout_sets",
+        "workout_day_choices",
+        "workout_rest_notes",
+        "workout_next_targets",
     }
 
 
@@ -155,7 +165,7 @@ def test_alembic_configuration_and_single_baseline_head_load():
     script = ScriptDirectory.from_config(config)
 
     assert Path(script.dir).resolve() == (ROOT / "migrations").resolve()
-    assert script.get_heads() == ["0010_water"]
+    assert script.get_heads() == ["0011_workout"]
     revision = script.get_revision("0001_migration_foundation")
     assert revision is not None
     assert revision.down_revision is None
