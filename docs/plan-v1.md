@@ -200,6 +200,20 @@ plan_insight_unavailable, bounded request ID, account UUID, null item UUID, vers
 0 and fixed outcome. No cursor, title/body, email, tokens, URL, SQL or exception
 text is recorded. Unavailable insight emits the fixed unavailable outcome.
 
+## Moved tasks
+
+Approved by the founder on 2026-12-28 (Master PRD, TASK-01-FR-08). Each time a task gets another day
+or another start time, `plan_item_moves` keeps one row: from, to and when. It is written in the same
+transaction as the change, so a move exists exactly when the change does. A new title or priority is
+not a move. Taking a move back is a move too; whoever reads them decides what counts.
+
+- No title and no other content. Rows are deleted with their task and with the account.
+- No endpoint returns them yet, and no existing answer changed. The weekly Review will read them.
+- Moves from before migration `0013_plan_item_moves` are not known. Unknown is not zero: Review must
+  not say "never moved" about that time.
+- Run the migration before the new code. Without the table, changing a task's day answers 503.
+- Reverting: `alembic downgrade 0012_focus` deletes the moves, nothing else.
+
 ## Compatibility, delivered and deferred capabilities
 
 Existing POST/GET/PATCH/complete item endpoints and GET Today are preserved.

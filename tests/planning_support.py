@@ -11,6 +11,7 @@ from app.application.onboarding import OnboardingUpdate
 class Store:
     def __init__(self):
         self.items, self.receipts, self.units = {}, {}, []
+        self.moves = []
         self.lock = RLock()
         self.fail_commit = False
 
@@ -32,6 +33,9 @@ class Repository:
             return False
         self.store.items[item.id] = item
         return True
+
+    def save_move(self, move):
+        self.store.moves.append(move)
 
     def remove(self, item):
         current = self.get(item.user_account_id, item.id)
@@ -97,7 +101,9 @@ class Unit:
 
     def __enter__(self):
         self.store.lock.acquire()
-        self.snapshot = deepcopy((self.store.items, self.store.receipts))
+        self.snapshot = deepcopy(
+            (self.store.items, self.store.receipts, self.store.moves)
+        )
         return self
 
     def __exit__(self, *args):
@@ -111,7 +117,7 @@ class Unit:
         self.commits += 1
 
     def rollback(self):
-        self.store.items, self.store.receipts = self.snapshot
+        self.store.items, self.store.receipts, self.store.moves = self.snapshot
 
 
 def fixture():

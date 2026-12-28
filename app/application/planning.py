@@ -15,8 +15,10 @@ from app.domain.planning import (
     PlanIdempotencyConflictError,
     PlanIntent,
     PlanItem,
+    PlanMove,
     PlanNotFoundError,
     PlanValidationError,
+    move_between,
     utc,
     timezone_info,
 )
@@ -48,6 +50,7 @@ class PlanRepository(Protocol):
     ) -> PlanItem | None: ...
     def add(self, item: PlanItem) -> None: ...
     def update(self, item: PlanItem, expected_version: int) -> bool: ...
+    def save_move(self, move: PlanMove) -> None: ...
     def remove(self, item: PlanItem) -> bool: ...
     def selected_date_facts(
         self, account_id: UUID, selected_date: date
@@ -236,6 +239,10 @@ class PlanService:
             )
             if not unit.plans.update(item, current.version):
                 raise PlanConflictError("Plan item version conflicts")
+            # In the same transaction, so a move is saved exactly when the change is.
+            move = move_between(current, item)
+            if move:
+                unit.plans.save_move(move)
             if self.integration:
                 self.integration.changed(unit, current, item, item.updated_at)
             unit.commit()

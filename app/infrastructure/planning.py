@@ -14,13 +14,23 @@ from sqlalchemy import select, update, delete, func, or_, and_
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.application.planning import CreationReceipt, PlanService, normalize_entry_source
-from app.domain.planning import PlanIntent, PlanItem, PlanUnavailableError, utc
+from app.domain.planning import (
+    PlanIntent,
+    PlanItem,
+    PlanMove,
+    PlanUnavailableError,
+    utc,
+)
 from app.infrastructure.database_diagnostics import (
     log_database_failure,
     raise_safe_database_error,
 )
 from app.infrastructure.onboarding import SqlAlchemyOnboardingUnitOfWork
-from app.infrastructure.planning_models import PlanItemModel, PlanCreationReceiptModel
+from app.infrastructure.planning_models import (
+    PlanCreationReceiptModel,
+    PlanItemModel,
+    PlanItemMoveModel,
+)
 from app.infrastructure.authentication.models import UserAccountModel
 
 LOGGER = logging.getLogger("pos.planning.persistence")
@@ -138,6 +148,10 @@ class SqlAlchemyPlanRepository:
             .values(**_values(item))
         )
         return result.rowcount == 1
+
+    def save_move(self, move: PlanMove) -> None:
+        self._session.add(PlanItemMoveModel(id=uuid4(), **asdict(move)))
+        self._session.flush()
 
     def remove(self, item: PlanItem) -> bool:
         result = self._session.execute(

@@ -94,3 +94,39 @@ class PlanCreationReceiptModel(RelationalBase):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False
     )
+
+
+class PlanItemMoveModel(RelationalBase):
+    """Each time a task got another day or start. No title: it goes with its task."""
+
+    __tablename__ = "plan_item_moves"
+    __table_args__ = (
+        CheckConstraint(
+            "from_date <> to_date OR from_start_at IS DISTINCT FROM to_start_at",
+            info={"purpose": "really_moved"},
+        ),
+        Index(None, "user_account_id", "moved_at"),
+        Index(None, "plan_item_id"),
+    )
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    user_account_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("user_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    plan_item_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("plan_items.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    from_date: Mapped[date] = mapped_column(Date, nullable=False)
+    to_date: Mapped[date] = mapped_column(Date, nullable=False)
+    from_start_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    to_start_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    moved_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False
+    )
