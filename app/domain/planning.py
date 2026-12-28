@@ -101,3 +101,38 @@ class PlanItem:
     created_at: datetime
     updated_at: datetime
     version: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlanMove:
+    """One time a task got another day or another start. A fact without any content.
+
+    Taking a move back is a move too: whoever reads them decides what counts.
+    """
+
+    plan_item_id: UUID
+    user_account_id: UUID
+    from_date: date
+    to_date: date
+    from_start_at: datetime | None
+    to_start_at: datetime | None
+    moved_at: datetime
+
+
+def move_between(previous: PlanItem, item: PlanItem) -> PlanMove | None:
+    """The move behind a change, or nothing when only words or priority changed."""
+    before, after = previous.intent, item.intent
+    if (before.scheduled_for_date, before.scheduled_start_at) == (
+        after.scheduled_for_date,
+        after.scheduled_start_at,
+    ):
+        return None
+    return PlanMove(
+        plan_item_id=item.id,
+        user_account_id=item.user_account_id,
+        from_date=before.scheduled_for_date,
+        to_date=after.scheduled_for_date,
+        from_start_at=before.scheduled_start_at,
+        to_start_at=after.scheduled_start_at,
+        moved_at=item.updated_at,
+    )

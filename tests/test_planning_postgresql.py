@@ -13,7 +13,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.application.planning import PlanService
 from app.domain.planning import PlanIntent, PlanNotFoundError, PlanUnavailableError
 from app.infrastructure.planning import SqlAlchemyPlanUnitOfWork
-from app.infrastructure.planning_models import PlanItemModel, PlanCreationReceiptModel
+from app.infrastructure.planning_models import (
+    PlanCreationReceiptModel,
+    PlanItemModel,
+    PlanItemMoveModel,
+)
 from app.infrastructure.database import create_database_engine, dispose_database_engine
 from app.infrastructure.relational import RELATIONAL_METADATA
 from tests.postgresql_support import (
@@ -178,3 +182,53 @@ def test_constraints_and_upgrade_downgrade_metadata_parity(engine):
             )
             == []
         )
+
+
+def test_moves_are_stored_checked_and_leave_with_their_task(engine):
+    from datetime import timedelta
+
+    from sqlalchemy.exc import IntegrityError
+
+    account, other = _active_account(engine), _active_account(engine)
+    svc = service(engine)
+    first = svc.create(account, intent(), "first", "test")
+    second = svc.create(account, intent(), "second", "test")
+    foreign = svc.create(other, intent(), "foreign", "test")
+    later = NOW.date() + timedelta(days=1)
+    for owner, item in ((account, first), (account, second), (other, foreign)):
+        svc.update(owner, item.id, 1, {"scheduled_for_date": later}, "test")
+    svc.update(account, first.id, 2, {"scheduled_for_date": NOW.date()}, "test")
+
+    def moves(owner):
+        with Session(engine) as session:
+            return session.scalars(
+                select(PlanItemMoveModel)
+                .where(PlanItemMoveModel.user_account_id == owner)
+                .order_by(PlanItemMoveModel.from_date, PlanItemMoveModel.plan_item_id)
+            ).all()
+
+    assert len(moves(account)) == 3 and len(moves(other)) == 1
+    back = moves(account)[-1]
+    assert (back.plan_item_id, back.from_date, back.to_date, back.moved_at) == (
+        first.id,
+        later,
+        NOW.date(),
+        NOW,
+    )
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(
+                PlanItemMoveModel.__table__.update()
+                .where(PlanItemMoveModel.id == back.id)
+                .values(from_date=back.to_date)
+            )
+    svc.remove(account, first.id, 3, "test")
+    assert [move.plan_item_id for move in moves(account)] == [second.id]
+
+    from app.infrastructure.authentication.models import UserAccountModel
+
+    with Session(engine) as session:
+        session.delete(session.get(UserAccountModel, account))
+        session.commit()
+    assert moves(account) == [] and len(moves(other)) == 1
+

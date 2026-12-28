@@ -1,11 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 import pytest
 from app.application.today import TodayService
 from app.domain.planning import (
     PlanIntent,
+    PlanMove,
     PlanValidationError,
     PlanConflictError,
     PlanIdempotencyConflictError,
@@ -190,3 +191,48 @@ def test_travel_preserves_absolute_scheduled_instant():
         2026, 9, 23, 14, tzinfo=UTC
     )
     assert store.items[created.id].intent.timezone == "America/New_York"
+
+
+def test_a_move_is_saved_with_the_change_and_only_then():
+    account, _, _, _, store, plans = fixture()
+    day = NOW.date()
+    item = plans.create(account, PlanIntent("Synthetic item", day, "UTC"), "move", "t")
+    item = plans.update(account, item.id, 1, {"title": "Other"}, "t")
+    item = plans.update(account, item.id, 2, {"is_priority": True}, "t")
+    # The same day again is not a move.
+    item = plans.update(account, item.id, 3, {"scheduled_for_date": day}, "t")
+    assert store.moves == []
+
+    later = day + timedelta(days=1)
+    start = datetime(later.year, later.month, later.day, 15, tzinfo=UTC)
+    item = plans.update(account, item.id, 4, {"scheduled_for_date": later}, "t")
+    item = plans.update(account, item.id, 5, {"scheduled_start_at": start}, "t")
+    assert [
+        (move.from_date, move.to_date, move.from_start_at, move.to_start_at)
+        for move in store.moves
+    ] == [
+        (day, later, None, None),
+        (later, later, None, start),
+    ]
+    assert {(move.plan_item_id, move.user_account_id) for move in store.moves} == {
+        (item.id, account)
+    }
+    # Nothing a person wrote is copied.
+    assert "title" not in PlanMove.__dataclass_fields__
+
+    with pytest.raises(PlanConflictError):
+        plans.update(account, item.id, 1, {"scheduled_for_date": day}, "t")
+    store.fail_commit = True
+    with pytest.raises(PlanUnavailableError):
+        plans.update(
+            account,
+            item.id,
+            6,
+            {"scheduled_for_date": day, "scheduled_start_at": None},
+            "t",
+        )
+    store.fail_commit = False
+    assert len(store.moves) == 2
+    plans.complete(account, item.id, 6, "t")
+    assert len(store.moves) == 2
+
