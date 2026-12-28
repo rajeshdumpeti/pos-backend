@@ -52,6 +52,10 @@ from app.application.workouts import WorkoutService
 from app.infrastructure.workouts import compose_workouts
 from app.api.workout_errors import register_workout_errors
 from app.api.routes.workouts import create_workouts_router
+from app.application.focus import FocusService
+from app.infrastructure.focus import compose_focus
+from app.api.focus_errors import register_focus_errors
+from app.api.routes.focus import create_focus_router
 
 
 AUTHENTICATION_CONTRACT_VERSION = "1.1.0"
@@ -69,6 +73,7 @@ def create_app(
     program_service: ProgramService | None = None,
     water_service: WaterService | None = None,
     workout_service: WorkoutService | None = None,
+    focus_service: FocusService | None = None,
 ) -> FastAPI:
     """Compose one isolated FastAPI application from concrete local dependencies."""
     resolved_settings = app_settings if app_settings is not None else load_settings()
@@ -89,6 +94,7 @@ def create_app(
     register_program_errors(application)
     register_water_errors(application)
     register_workout_errors(application)
+    register_focus_errors(application)
 
     if resource_unit_of_work_factory is None:
         resource_store = InMemoryResourceStore()
@@ -284,6 +290,17 @@ def create_app(
         )
     )
 
+    if focus_service is None and onboarding_composition is not None:
+        focus_service = compose_focus(onboarding_composition.engine)
+    application.include_router(
+        create_focus_router(
+            focus_service,
+            onboarding_service,
+            email_session_service,
+            enabled=resolved_settings.focus_enabled,
+        )
+    )
+
     def authentication_contract_openapi() -> dict[str, object]:
         if application.openapi_schema is None:
             schema = get_openapi(
@@ -301,6 +318,7 @@ def create_app(
             schema["x-pos-programs-contract-version"] = "1.0"
             schema["x-pos-water-contract-version"] = "1.0"
             schema["x-pos-workout-contract-version"] = "1.0"
+            schema["x-pos-focus-contract-version"] = "1.0"
             application.openapi_schema = schema
         return application.openapi_schema
 

@@ -10,6 +10,7 @@ from app.infrastructure import (
     program_models,
     water_models,
     workout_models,
+    focus_models,
 )
 
 
@@ -32,3 +33,5 @@ _ = program_models
 _ = water_models
 
 _ = workout_models
+
+_ = focus_models

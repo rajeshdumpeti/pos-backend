@@ -218,6 +218,9 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "save_workout_rest_note",
         "save_workout_next_target",
         "delete_workout_next_target",
+        "get_focus",
+        "save_focus_round",
+        "delete_focus_round",
     ]
     assert len(operation_ids) == len(set(operation_ids))
     assert schema["paths"]["/health"]["get"]["tags"] == ["Health"]
