@@ -11,6 +11,7 @@ from app.infrastructure import (
     water_models,
     workout_models,
     focus_models,
+    review_models,
 )
 
 
@@ -35,3 +36,5 @@ _ = water_models
 _ = workout_models
 
 _ = focus_models
+
+_ = review_models

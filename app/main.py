@@ -56,6 +56,10 @@ from app.application.focus import FocusService
 from app.infrastructure.focus import compose_focus
 from app.api.focus_errors import register_focus_errors
 from app.api.routes.focus import create_focus_router
+from app.application.review import ReviewService
+from app.infrastructure.review import compose_review
+from app.api.review_errors import register_review_errors
+from app.api.routes.review import create_review_router
 
 
 AUTHENTICATION_CONTRACT_VERSION = "1.1.0"
@@ -74,6 +78,7 @@ def create_app(
     water_service: WaterService | None = None,
     workout_service: WorkoutService | None = None,
     focus_service: FocusService | None = None,
+    review_service: ReviewService | None = None,
 ) -> FastAPI:
     """Compose one isolated FastAPI application from concrete local dependencies."""
     resolved_settings = app_settings if app_settings is not None else load_settings()
@@ -95,6 +100,7 @@ def create_app(
     register_water_errors(application)
     register_workout_errors(application)
     register_focus_errors(application)
+    register_review_errors(application)
 
     if resource_unit_of_work_factory is None:
         resource_store = InMemoryResourceStore()
@@ -301,6 +307,21 @@ def create_app(
         )
     )
 
+    if review_service is None and onboarding_composition is not None:
+        review_service = compose_review(
+            onboarding_composition.engine,
+            with_water=resolved_settings.water_enabled,
+            with_focus=resolved_settings.focus_enabled,
+        )
+    application.include_router(
+        create_review_router(
+            review_service,
+            onboarding_service,
+            email_session_service,
+            enabled=resolved_settings.review_enabled,
+        )
+    )
+
     def authentication_contract_openapi() -> dict[str, object]:
         if application.openapi_schema is None:
             schema = get_openapi(
@@ -319,6 +340,7 @@ def create_app(
             schema["x-pos-water-contract-version"] = "1.0"
             schema["x-pos-workout-contract-version"] = "1.0"
             schema["x-pos-focus-contract-version"] = "1.0"
+            schema["x-pos-review-contract-version"] = "1.0"
             application.openapi_schema = schema
         return application.openapi_schema
 

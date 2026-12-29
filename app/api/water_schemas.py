@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from app.api.planning_schemas import ClosedSchema
 from app.domain.water import GLASS_COUNT, HISTORY_DAYS, WaterView
@@ -19,6 +19,10 @@ class WaterTimezoneQuery(ClosedSchema):
 class SetWaterDayRequest(ClosedSchema):
     timezone: Timezone
     filled_glasses: list[GlassNumber] = Field(max_length=GLASS_COUNT)
+    is_correction: StrictBool = Field(
+        default=False,
+        description="The person corrects a past day on purpose, up to 31 days back.",
+    )
 
 
 class WaterDaySchema(ClosedSchema):

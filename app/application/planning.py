@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 import json
 import re
@@ -26,6 +26,7 @@ from app.domain.planning import (
 
 ENTRY_SOURCES = frozenset({"manual", "quick_log", "voice"})
 UNSPECIFIED_ENTRY_SOURCE = "unspecified"
+MAX_COMPLETION_BACKDATE = timedelta(days=31)
 
 
 def normalize_entry_source(value: str | None) -> str:
@@ -250,8 +251,14 @@ class PlanService:
             return item
 
     def complete(
-        self, account_id: UUID, item_id: UUID, expected_version: int, request_id: str
+        self,
+        account_id: UUID,
+        item_id: UUID,
+        expected_version: int,
+        request_id: str,
+        completed_at: datetime | None = None,
     ) -> PlanItem:
+        """Done now. `completed_at` corrects the past: about when it was really done."""
         with self.factory(request_id) as unit:
             if self.integration:
                 self.integration.prepare(unit, account_id)
@@ -261,9 +268,15 @@ class PlanService:
             if current.version != expected_version:
                 raise PlanConflictError("Plan item version conflicts")
             now = utc(self.clock())
+            done_at = now
+            if completed_at is not None:
+                done_at = utc(completed_at)
+                oldest = max(current.created_at, now - MAX_COMPLETION_BACKDATE)
+                if not oldest <= done_at <= now:
+                    raise PlanValidationError("Invalid completion time")
             item = replace(
                 current,
-                completed_at=now,
+                completed_at=done_at,
                 updated_at=now,
                 version=current.version + 1,
                 intent=replace(current.intent, is_priority=False),

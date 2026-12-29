@@ -1,13 +1,14 @@
 """Water use cases. Every operation is scoped to the authenticated account."""
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
 from app.domain.planning import PlanValidationError, timezone_info, utc
 from app.domain.water import (
+    MAX_CORRECTION_DAYS,
     WaterDay,
     WaterDayClosedError,
     WaterValidationError,
@@ -66,12 +67,19 @@ class WaterService:
         glasses: Iterable[int],
         timezone: str,
         request_id: str,
+        *,
+        is_correction: bool = False,
     ) -> WaterView:
-        """Replace today's glasses. Repeating the same request changes nothing."""
+        """Replace today's glasses. Repeating the same request changes nothing.
+
+        A tap that arrives after midnight must not change yesterday by accident, so a past day
+        changes only when the person really corrects it.
+        """
         now = utc(self._clock())
         today = _local_today(now, timezone)
         wanted = clean_glasses(glasses)
-        if day != today:
+        oldest = today - timedelta(days=MAX_CORRECTION_DAYS if is_correction else 0)
+        if not oldest <= day <= today:
             raise WaterDayClosedError("Only today can change")
         with self._unit_of_work(request_id) as work:
             if wanted:

@@ -1,4 +1,4 @@
-"""Water rules. Eight glasses a day, and only today can change."""
+"""Water rules. Eight glasses a day. Only today can change, unless a past day is corrected."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 GLASS_COUNT = 8
 HISTORY_DAYS = 7
+MAX_CORRECTION_DAYS = 31
 
 
 class WaterError(RuntimeError):
