@@ -55,6 +55,9 @@ class Profile:
     email: str = field(repr=False)
     # None until the person has chosen units at sign-up.
     weight_unit: ShownWeight | None
+    # People who joined with Google have no password. They confirm with Google instead.
+    has_password: bool = True
+    google_connected: bool = False
 
 
 @dataclass(frozen=True, slots=True)

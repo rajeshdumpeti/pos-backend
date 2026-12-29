@@ -210,7 +210,8 @@ for the canonical threat model, exact admission policy, Redis/local settings,
 trusted proxies, secure server flags and guarded verification prerequisites.
 The [frontend security handoff](docs/frontend-auth-security-handoff.md) defines
 429 handling, privacy-safe states and session-expired navigation requirements.
-Google, Apple and biometrics are deferred to a later MVP. Milestone 07-09 freezes
+Google sign-in is behind a switch ([google-sign-in](docs/google-sign-in.md)); Apple and
+biometrics are deferred to a later MVP. Milestone 07-09 freezes
 the email/password contract as v1.0.0; generated OpenAPI carries the same version.
 
 ## Today Dashboard Core v1

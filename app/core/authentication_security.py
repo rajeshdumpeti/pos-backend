@@ -23,6 +23,7 @@ OPERATIONS = {
     ('POST', '/email-verifications/resend'): ('verification_resend', 'flow_token', False),
     ('PATCH', '/email-verifications/email'): ('change_email', 'new_email', True),
     ('POST', '/sessions'): ('sign_in', 'email', True),
+    ('POST', '/google/sessions'): ('google_sign_in', None, False),
     ('POST', '/password-resets'): ('password_reset_request', 'email', True),
     ('POST', '/password-resets/confirm'): ('password_reset_confirm', 'token', False),
     ('POST', '/sessions/refresh'): ('refresh', 'refresh_token', False),

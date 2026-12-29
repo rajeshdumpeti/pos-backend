@@ -76,6 +76,8 @@ class UserAccountRepository(Protocol):
         self, account_id: AccountId, password_hash: str, updated_at: datetime
     ) -> bool: ...
     def get_onboarding_state(self, account_id: AccountId) -> OnboardingState | None: ...
+    def delete_unconfirmed(self, account_id: AccountId) -> None:
+        """Remove a registration whose email nobody confirmed, with everything it owns."""
 
 
 @runtime_checkable
@@ -106,6 +108,12 @@ class ExternalProviderIdentityRepository(Protocol):
     def get_by_subject(
         self, provider: AuthenticationProvider, provider_subject: str
     ) -> ExternalProviderIdentityRecord | None: ...
+    def get_for_account(
+        self, provider: AuthenticationProvider, account_id: AccountId
+    ) -> ExternalProviderIdentityRecord | None: ...
+    def mark_used(
+        self, identity_id: UUID, email_snapshot: str, used_at: datetime
+    ) -> None: ...
 
 
 @runtime_checkable

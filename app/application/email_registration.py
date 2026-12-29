@@ -226,6 +226,46 @@ class RegistrationPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class LegalAcceptance:
+    """What a person accepted, and which of the fields were sent at all."""
+
+    terms_accepted: bool | None = None
+    privacy_accepted: bool | None = None
+    terms_version: str | None = None
+    privacy_version: str | None = None
+    fields_supplied: frozenset[str] = frozenset()
+
+
+def require_legal_acceptance(
+    policy: RegistrationPolicy, acceptance: LegalAcceptance
+) -> None:
+    """One rule for every way to create an account."""
+    if policy.legal_consent_required:
+        if (
+            acceptance.terms_accepted is not True
+            or acceptance.privacy_accepted is not True
+            or acceptance.terms_version is None
+            or acceptance.privacy_version is None
+        ):
+            raise LegalConsentRequiredError("Legal consent is required")
+        if (
+            acceptance.terms_version != policy.terms_version
+            or acceptance.privacy_version != policy.privacy_version
+        ):
+            raise LegalAcceptanceOutdatedError("Legal acceptance is outdated")
+    elif acceptance.fields_supplied or any(
+        value is not None
+        for value in (
+            acceptance.terms_accepted,
+            acceptance.privacy_accepted,
+            acceptance.terms_version,
+            acceptance.privacy_version,
+        )
+    ):
+        raise LegalConsentNotApplicableError("Legal consent is not applicable")
+
+
+@dataclass(frozen=True, slots=True)
 class RegisterAccountCommand:
     display_name: str = field(repr=False)
     email: str = field(repr=False)
@@ -330,24 +370,16 @@ class EmailRegistrationService:
         display_name = command.display_name.strip()
         if not display_name or len(display_name) > 160:
             raise RegistrationInputRejectedError("Registration input was rejected")
-        legal_fields = (
-            command.terms_accepted,
-            command.privacy_accepted,
-            command.terms_version,
-            command.privacy_version,
+        require_legal_acceptance(
+            self._policy,
+            LegalAcceptance(
+                terms_accepted=command.terms_accepted,
+                privacy_accepted=command.privacy_accepted,
+                terms_version=command.terms_version,
+                privacy_version=command.privacy_version,
+                fields_supplied=command.legal_fields_supplied,
+            ),
         )
-        if self._policy.legal_consent_required:
-            if command.terms_accepted is not True or command.privacy_accepted is not True:
-                raise LegalConsentRequiredError("Legal consent is required")
-            if command.terms_version is None or command.privacy_version is None:
-                raise LegalConsentRequiredError("Legal consent is required")
-            if (
-                command.terms_version != self._policy.terms_version
-                or command.privacy_version != self._policy.privacy_version
-            ):
-                raise LegalAcceptanceOutdatedError("Legal acceptance is outdated")
-        elif command.legal_fields_supplied or any(value is not None for value in legal_fields):
-            raise LegalConsentNotApplicableError("Legal consent is not applicable")
         self._require_password(command.password)
         password_hash = self._password_hasher.hash(command.password)
 

@@ -17,16 +17,22 @@ from app.application.email_registration import (
     EncryptedOutboxPayload,
     PasswordHasher,
 )
+from app.application.google_sign_in import GoogleIdentityVerifier
 from app.application.session_lifecycle import AccessTokenInvalidError
 from app.domain.authentication import (
     AccountId,
     AccountStatus,
     AuthenticationEmailOutboxRecord,
+    AuthenticationProvider,
     OutboxMessageKind,
     OutboxStatus,
     RefreshSessionId,
     SecurityEventRecord,
     UserAccountRecord,
+)
+from app.domain.google_sign_in import (
+    GoogleAccountMismatchError,
+    GoogleSignInDisabledError,
 )
 from app.domain.profile import (
     MAX_PASSWORD_TRIES,
@@ -94,6 +100,7 @@ class ProfileService:
         outbox_cipher: AccountDeletedCipher,
         event_logger: AuthenticationEventLogger,
         *,
+        google: GoogleIdentityVerifier | None = None,
         clock: Callable[[], datetime] | None = None,
         identifier_factory: Callable[[], UUID] = uuid4,
     ) -> None:
@@ -102,6 +109,7 @@ class ProfileService:
         self._compromised = compromised_passwords
         self._cipher = outbox_cipher
         self._events = event_logger
+        self._google = google
         self._clock = clock or (lambda: datetime.now(UTC))
         self._ids = identifier_factory
 
@@ -182,20 +190,47 @@ class ProfileService:
                 account = self._account(unit, person)
                 refused = self._refused(unit, account, password, now)
                 if refused is None:
-                    identity = unit.email_identities.get_primary_for_account_for_update(
-                        account.id
-                    )
-                    unit.profile.delete_account(account.id)
-                    # The record that it happened, without saying whose account it was.
-                    unit.security_events.append(
-                        self._event("account_deleted", request_id, now)
-                    )
-                    if identity is not None:
-                        self._say_goodbye(unit, identity.normalized_email, now)
+                    self._remove(unit, account, request_id, now)
                 unit.commit()
         except AuthenticationPersistenceUnavailableError as error:
             raise ProfileUnavailableError("Profile is unavailable") from error
         self._finish("account_deletion", request_id, refused)
+
+    def delete_account_with_google(
+        self, person: Person, id_token: str, request_id: str
+    ) -> None:
+        """The same, confirmed by the connected Google account instead of a password."""
+        if self._google is None:
+            raise GoogleSignInDisabledError("Google sign-in is not enabled")
+        google = self._google.verify(id_token)
+        now = self._clock()
+        try:
+            with self._units(request_id) as unit:
+                account = self._account(unit, person)
+                connected = unit.provider_identities.get_by_subject(
+                    AuthenticationProvider.GOOGLE, google.subject
+                )
+                if connected is None or connected.user_account_id != account.id:
+                    raise GoogleAccountMismatchError("Another Google account")
+                self._remove(unit, account, request_id, now)
+                unit.commit()
+        except AuthenticationPersistenceUnavailableError as error:
+            raise ProfileUnavailableError("Profile is unavailable") from error
+        self._finish("account_deletion", request_id, None)
+
+    def _remove(
+        self,
+        unit: ProfileUnitOfWork,
+        account: UserAccountRecord,
+        request_id: str,
+        now: datetime,
+    ) -> None:
+        identity = unit.email_identities.get_primary_for_account_for_update(account.id)
+        unit.profile.delete_account(account.id)
+        # The record that it happened, without saying whose account it was.
+        unit.security_events.append(self._event("account_deleted", request_id, now))
+        if identity is not None:
+            self._say_goodbye(unit, identity.normalized_email, now)
 
     def _say_goodbye(
         self, unit: ProfileUnitOfWork, recipient: str, now: datetime
@@ -275,6 +310,11 @@ class ProfileService:
             display_name=account.display_name,
             email="" if identity is None else identity.display_email,
             weight_unit=unit.profile.weight_unit(account.id),
+            has_password=account.password_hash is not None,
+            google_connected=unit.provider_identities.get_for_account(
+                AuthenticationProvider.GOOGLE, account.id
+            )
+            is not None,
         )
 
     def _event(

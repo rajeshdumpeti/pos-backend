@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.application.authentication_persistence import (
     AuthenticationPersistenceUnavailableError,
 )
+from app.application.google_sign_in import GoogleIdentityVerifier
 from app.application.profile import PasswordTries, ProfileService
 from app.config import Settings, decode_authentication_key
 from app.domain.profile import DeletionSummary, ShownWeight
@@ -211,7 +212,11 @@ class SqlAlchemyProfileUnitOfWork(SqlAlchemyAuthenticationUnitOfWork):
         return SqlAlchemyProfileRepository(self._require_session())
 
 
-def compose_profile(engine: Engine, settings: Settings) -> ProfileService | None:
+def compose_profile(
+    engine: Engine,
+    settings: Settings,
+    google: GoogleIdentityVerifier | None = None,
+) -> ProfileService | None:
     if settings.auth_outbox_encryption_key is None:
         return None
     factory = create_session_factory(engine)
@@ -231,4 +236,5 @@ def compose_profile(engine: Engine, settings: Settings) -> ProfileService | None
             key_version=settings.auth_outbox_encryption_key_version,
         ),
         SafeAuthenticationEventLogger(),
+        google=google,
     )

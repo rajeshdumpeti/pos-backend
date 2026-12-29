@@ -237,6 +237,7 @@ class SecurityEventRecord:
             "email_verification_succeeded", "password_reset_succeeded", "password_reset_requested",
             "unverified_sign_in_continuation_issued",
             "password_changed", "account_deleted",
+            "google_sign_in_succeeded", "google_account_created", "google_account_connected",
         }
         if self.event_type not in allowed:
             raise ValueError("Security event type is not approved")

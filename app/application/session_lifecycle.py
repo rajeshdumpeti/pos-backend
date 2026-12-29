@@ -20,6 +20,7 @@ from app.application.email_registration import (
 from app.domain.authentication import (
     AccountId,
     AccountStatus,
+    AuthenticationProvider,
     RefreshRotationReceiptRecord,
     RefreshSessionId,
     RefreshSessionRecord,
@@ -304,42 +305,12 @@ class EmailSessionService:
                     ):
                         raise SessionInternalError("Password hash could not be updated")
 
-                session_id = RefreshSessionId(self._identifier_factory())
-                family_id = self._identifier_factory()
-                refresh_token = self._refresh_tokens.issue()
-                refresh_expires_at = min(
-                    now + self._policy.refresh_sliding_lifetime,
-                    now + self._policy.refresh_absolute_lifetime,
-                )
-                session = RefreshSessionRecord(
-                    id=session_id,
-                    user_account_id=account.id,
-                    token_family_id=family_id,
-                    current_token_digest=self._refresh_tokens.digest(refresh_token),
-                    remember_me=False,
-                    authentication_epoch=account.authentication_epoch,
-                    created_at=now,
-                    last_used_at=now,
-                    expires_at=refresh_expires_at,
-                )
-                unit.refresh_sessions.add(session)
-                unit.security_events.append(
-                    self._event(
-                        "email_sign_in_succeeded",
-                        command.request_id,
-                        now,
-                        account.id,
-                        session_id,
-                    )
-                )
-                access_token, access_expires_at = self._access_tokens.issue(
-                    AccessTokenClaims(
-                        account.id, session_id, account.authentication_epoch
-                    ),
-                    now=now,
-                )
-                onboarding_required = not self._onboarding_complete(
-                    unit.accounts.get_onboarding_state(account.id)
+                result = self.open_session(
+                    unit,
+                    account,
+                    "email_sign_in_succeeded",
+                    command.request_id,
+                    now,
                 )
                 unit.commit()
             self._diagnostic(
@@ -349,20 +320,59 @@ class EmailSessionService:
                 command.request_id,
                 account_id=account.id,
             )
-            return SessionTokenResult(
-                access_token,
-                refresh_token,
-                "Bearer",
-                access_expires_at,
-                refresh_expires_at,
-                account.id,
-                session_id,
-                onboarding_required,
-            )
+            return result
         except AuthenticationPersistenceUnavailableError as error:
             raise SessionDependencyUnavailableError(
                 "Session dependency is unavailable"
             ) from error
+
+    def open_session(
+        self,
+        unit: AuthenticationUnitOfWork,
+        account: UserAccountRecord,
+        event_type: str,
+        request_id: str,
+        now: datetime,
+        provider: AuthenticationProvider | None = None,
+    ) -> SessionTokenResult:
+        """Add one new session inside the caller's transaction. The caller commits."""
+        session_id = RefreshSessionId(self._identifier_factory())
+        family_id = self._identifier_factory()
+        refresh_token = self._refresh_tokens.issue()
+        refresh_expires_at = min(
+            now + self._policy.refresh_sliding_lifetime,
+            now + self._policy.refresh_absolute_lifetime,
+        )
+        unit.refresh_sessions.add(
+            RefreshSessionRecord(
+                id=session_id,
+                user_account_id=account.id,
+                token_family_id=family_id,
+                current_token_digest=self._refresh_tokens.digest(refresh_token),
+                remember_me=False,
+                authentication_epoch=account.authentication_epoch,
+                created_at=now,
+                last_used_at=now,
+                expires_at=refresh_expires_at,
+            )
+        )
+        unit.security_events.append(
+            self._event(event_type, request_id, now, account.id, session_id, provider)
+        )
+        access_token, access_expires_at = self._access_tokens.issue(
+            AccessTokenClaims(account.id, session_id, account.authentication_epoch),
+            now=now,
+        )
+        return SessionTokenResult(
+            access_token,
+            refresh_token,
+            "Bearer",
+            access_expires_at,
+            refresh_expires_at,
+            account.id,
+            session_id,
+            not self._onboarding_complete(unit.accounts.get_onboarding_state(account.id)),
+        )
 
     def refresh(self, command: RefreshCommand) -> SessionTokenResult:
         now = self._clock()
@@ -713,6 +723,7 @@ class EmailSessionService:
         now: datetime,
         account_id: AccountId | None = None,
         session_id: RefreshSessionId | None = None,
+        provider: AuthenticationProvider | None = None,
     ) -> SecurityEventRecord:
         return SecurityEventRecord(
             id=self._identifier_factory(),
@@ -720,6 +731,7 @@ class EmailSessionService:
             occurred_at=now,
             user_account_id=account_id,
             refresh_session_id=session_id,
+            provider=provider,
             request_id=request_id,
         )
 

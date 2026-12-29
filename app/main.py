@@ -64,9 +64,16 @@ from app.application.profile import ProfileService
 from app.infrastructure.profile import compose_profile
 from app.api.profile_errors import register_profile_errors
 from app.api.routes.profile import create_profile_router
+from app.application.google_sign_in import GoogleIdentityVerifier, GoogleSignInService
+from app.infrastructure.authentication.google_composition import (
+    compose_google_sign_in,
+    compose_google_verifier,
+)
+from app.api.google_sign_in_errors import register_google_sign_in_errors
+from app.api.routes.google_sign_in import create_google_sign_in_router
 
 
-AUTHENTICATION_CONTRACT_VERSION = "1.1.0"
+AUTHENTICATION_CONTRACT_VERSION = "1.2.0"
 
 
 def create_app(
@@ -84,6 +91,8 @@ def create_app(
     focus_service: FocusService | None = None,
     review_service: ReviewService | None = None,
     profile_service: ProfileService | None = None,
+    google_sign_in_service: GoogleSignInService | None = None,
+    google_verifier: GoogleIdentityVerifier | None = None,
 ) -> FastAPI:
     """Compose one isolated FastAPI application from concrete local dependencies."""
     resolved_settings = app_settings if app_settings is not None else load_settings()
@@ -107,6 +116,7 @@ def create_app(
     register_focus_errors(application)
     register_review_errors(application)
     register_profile_errors(application)
+    register_google_sign_in_errors(application)
 
     if resource_unit_of_work_factory is None:
         resource_store = InMemoryResourceStore()
@@ -328,9 +338,25 @@ def create_app(
         )
     )
 
+    if google_verifier is None:
+        google_verifier = compose_google_verifier(resolved_settings)
+    if google_sign_in_service is None and database_engine is not None:
+        google_sign_in_service = compose_google_sign_in(
+            database_engine,
+            resolved_settings,
+            google_verifier,
+            email_session_service,
+            admission,
+        )
+    application.include_router(
+        create_google_sign_in_router(
+            google_sign_in_service, enabled=resolved_settings.google_sign_in_enabled
+        )
+    )
+
     if profile_service is None and onboarding_composition is not None:
         profile_service = compose_profile(
-            onboarding_composition.engine, resolved_settings
+            onboarding_composition.engine, resolved_settings, google_verifier
         )
     application.include_router(
         create_profile_router(

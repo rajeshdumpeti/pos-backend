@@ -116,6 +116,8 @@ def test_reading_and_changing():
         "display_name": "Sam Taylor",
         "email": "sam@example.com",
         "weight_unit": None,
+        "has_password": True,
+        "google_connected": False,
     }
     assert first.headers["cache-control"] == "no-store"
     changed = call(web, "patch", "/profile", {"weight_unit": "lb"})
