@@ -84,6 +84,19 @@ class AuthenticationEmailTemplateRenderer:
                 "<p>This link expires in 30 minutes. If you did not request this, "
                 "you can ignore this email.</p></main>"
             )
+        elif record.message_kind is OutboxMessageKind.ACCOUNT_DELETED:
+            subject = "Your POS account is deleted"
+            text = (
+                "Your POS account and everything in it have been deleted.\n\n"
+                "Safety copies on our side are gone within 30 days.\n\n"
+                "Thank you for trying POS."
+            )
+            html = (
+                "<main><h1>Your POS account is deleted</h1>"
+                "<p>Your POS account and everything in it have been deleted.</p>"
+                "<p>Safety copies on our side are gone within 30 days.</p>"
+                "<p>Thank you for trying POS.</p></main>"
+            )
         else:
             try:
                 message = self._cipher.decrypt(payload, context=context)

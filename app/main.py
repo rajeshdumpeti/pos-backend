@@ -60,6 +60,10 @@ from app.application.review import ReviewService
 from app.infrastructure.review import compose_review
 from app.api.review_errors import register_review_errors
 from app.api.routes.review import create_review_router
+from app.application.profile import ProfileService
+from app.infrastructure.profile import compose_profile
+from app.api.profile_errors import register_profile_errors
+from app.api.routes.profile import create_profile_router
 
 
 AUTHENTICATION_CONTRACT_VERSION = "1.1.0"
@@ -79,6 +83,7 @@ def create_app(
     workout_service: WorkoutService | None = None,
     focus_service: FocusService | None = None,
     review_service: ReviewService | None = None,
+    profile_service: ProfileService | None = None,
 ) -> FastAPI:
     """Compose one isolated FastAPI application from concrete local dependencies."""
     resolved_settings = app_settings if app_settings is not None else load_settings()
@@ -101,6 +106,7 @@ def create_app(
     register_workout_errors(application)
     register_focus_errors(application)
     register_review_errors(application)
+    register_profile_errors(application)
 
     if resource_unit_of_work_factory is None:
         resource_store = InMemoryResourceStore()
@@ -322,6 +328,18 @@ def create_app(
         )
     )
 
+    if profile_service is None and onboarding_composition is not None:
+        profile_service = compose_profile(
+            onboarding_composition.engine, resolved_settings
+        )
+    application.include_router(
+        create_profile_router(
+            profile_service,
+            email_session_service,
+            enabled=resolved_settings.profile_enabled,
+        )
+    )
+
     def authentication_contract_openapi() -> dict[str, object]:
         if application.openapi_schema is None:
             schema = get_openapi(
@@ -341,6 +359,7 @@ def create_app(
             schema["x-pos-workout-contract-version"] = "1.0"
             schema["x-pos-focus-contract-version"] = "1.0"
             schema["x-pos-review-contract-version"] = "1.0"
+            schema["x-pos-profile-contract-version"] = "1.0"
             application.openapi_schema = schema
         return application.openapi_schema
 

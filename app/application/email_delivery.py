@@ -7,7 +7,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from app.application.authentication_persistence import AuthenticationUnitOfWork
-from app.domain.authentication import AuthenticationEmailOutboxRecord
+from app.domain.authentication import AuthenticationEmailOutboxRecord, OutboxMessageKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +104,7 @@ class AuthenticationEmailDispatcher:
                         unit.email_outbox.mark_failed(
                             record.id, claim_id, now, error.category
                         )
+                        self._forget(unit, record, claim_id)
                         failed += 1
                     unit.commit()
             else:
@@ -111,6 +112,17 @@ class AuthenticationEmailDispatcher:
                     unit.email_outbox.mark_delivered(
                         record.id, claim_id, now, receipt.provider_message_id
                     )
+                    self._forget(unit, record, claim_id)
                     unit.commit()
                 delivered += 1
         return DispatchSummary(len(records), delivered, retried, failed)
+
+    @staticmethod
+    def _forget(
+        unit: AuthenticationUnitOfWork,
+        record: AuthenticationEmailOutboxRecord,
+        claim_id: UUID,
+    ) -> None:
+        """After the goodbye nothing may keep the address of a deleted account."""
+        if record.message_kind is OutboxMessageKind.ACCOUNT_DELETED:
+            unit.email_outbox.remove(record.id, claim_id)

@@ -234,6 +234,7 @@ class AuthenticationEmailOutboxRepository(Protocol):
     def release_for_retry(
         self, outbox_id: UUID, claim_id: UUID, available_at: datetime, category: str
     ) -> bool: ...
+    def remove(self, outbox_id: UUID, claim_id: UUID) -> bool: ...
 
 
 @runtime_checkable
