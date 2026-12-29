@@ -339,6 +339,21 @@ class AesGcmOutboxCipher:
         except (InvalidTag, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
             _raise_crypto_error("Authentication email decryption failed", error)
 
+    def encrypt_account_deleted(self, *, context: bytes) -> EncryptedOutboxPayload:
+        """There is nothing to tell but the kind; the stored form stays the same."""
+        nonce = secrets.token_bytes(self._NONCE_BYTES)
+        try:
+            encrypted = self._cipher.encrypt(
+                nonce, b'{"kind":"account_deleted"}', context
+            )
+        except Exception as error:
+            _raise_crypto_error("Authentication email encryption failed", error)
+        return EncryptedOutboxPayload(
+            ciphertext=nonce + encrypted,
+            key_id=self._key_id,
+            key_version=self._key_version,
+        )
+
 
 class SafeAuthenticationEventLogger:
     """Allow-listed structured authentication diagnostics."""
@@ -400,6 +415,8 @@ def _parse_datetime(value: str):
 
 
 _SAFE_DIAGNOSTIC_LABELS = frozenset({
+    'account_deletion',
+    'password_change',
     'AccessTokenExpiredError',
     'AccessTokenInvalidError',
     'AccountAlreadyExistsError',

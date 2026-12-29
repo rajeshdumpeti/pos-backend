@@ -63,6 +63,8 @@ def inspect_latest() -> int:
             )
             print(f"Password reset link: {_reset_link(message.reset_url, message.token)}")
             print(f"Expires at: {message.expires_at.isoformat()}")
+        elif record.message_kind == OutboxMessageKind.ACCOUNT_DELETED.value:
+            print("Account deleted notice")
         else:
             message = cipher.decrypt(
                 payload, context=record.deduplication_key.encode("ascii")

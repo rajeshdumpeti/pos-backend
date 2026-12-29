@@ -7,7 +7,7 @@ from typing import NoReturn
 from uuid import UUID, uuid4
 from enum import Enum
 
-from sqlalchemy import Select, or_, select, update
+from sqlalchemy import Select, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -917,6 +917,22 @@ class SqlAlchemyAuthenticationEmailOutboxRepository:
                     claim_id=None,
                     failure_category=category,
                     attempt_count=AuthenticationEmailOutboxModel.attempt_count + 1,
+                )
+            )
+        except SQLAlchemyError as error:
+            raise_safe_database_error(
+                AuthenticationPersistenceUnavailableError,
+                "Authentication persistence operation failed",
+                error,
+            )
+        return result.rowcount == 1
+
+    def remove(self, outbox_id: UUID, claim_id: UUID) -> bool:
+        try:
+            result = self._session.execute(
+                delete(AuthenticationEmailOutboxModel).where(
+                    AuthenticationEmailOutboxModel.id == outbox_id,
+                    AuthenticationEmailOutboxModel.claim_id == claim_id,
                 )
             )
         except SQLAlchemyError as error:

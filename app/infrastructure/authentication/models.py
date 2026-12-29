@@ -301,7 +301,7 @@ class AuthenticationEmailOutboxModel(RelationalBase):
     __table_args__ = (
         UniqueConstraint("deduplication_key"),
         CheckConstraint("status IN ('pending', 'claimed', 'delivered', 'failed')", info={"purpose": "valid_status"}),
-        CheckConstraint("message_kind IN ('email_verification', 'password_reset')", info={"purpose": "valid_message_kind"}),
+        CheckConstraint("message_kind IN ('email_verification', 'password_reset', 'account_deleted')", info={"purpose": "valid_message_kind"}),
         CheckConstraint("attempt_count >= 0", info={"purpose": "attempt_count_nonnegative"}),
         CheckConstraint("encryption_key_version > 0", info={"purpose": "key_version_positive"}),
         CheckConstraint("(status <> 'claimed') OR (claimed_at IS NOT NULL AND claim_id IS NOT NULL)", info={"purpose": "claim_fields_consistent"}),

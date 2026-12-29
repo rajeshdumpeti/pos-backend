@@ -47,6 +47,7 @@ class OutboxStatus(StrEnum):
 class OutboxMessageKind(StrEnum):
     EMAIL_VERIFICATION = "email_verification"
     PASSWORD_RESET = "password_reset"
+    ACCOUNT_DELETED = "account_deleted"
 
 
 _ALLOWED_ACCOUNT_TRANSITIONS: dict[AccountStatus, frozenset[AccountStatus]] = {
@@ -235,6 +236,7 @@ class SecurityEventRecord:
             "email_verification_rejected", "existing_account_ownership_proved",
             "email_verification_succeeded", "password_reset_succeeded", "password_reset_requested",
             "unverified_sign_in_continuation_issued",
+            "password_changed", "account_deleted",
         }
         if self.event_type not in allowed:
             raise ValueError("Security event type is not approved")
