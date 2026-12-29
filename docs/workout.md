@@ -32,6 +32,10 @@ too. One set of rules in one place also means the phone and the server can never
 - A workout can arrive late, up to 366 days, because a phone can be without a signal. One day ahead
   is accepted, so a wrong phone clock never costs someone a workout.
 - Up to 10 workouts a day.
+- One day can be prepared up to a week ahead (`day_setups`): when, which session, and exercises that
+  are `added`, `changed` or `left_out`. It never changes the plan. An exercise without a load has an
+  unknown load, never a guessed one. `set_amounts` is only there when the sets differ. When a day has
+  both a choice ("not today") and a setup, the later one counts.
 
 ## Safe to repeat
 
@@ -39,7 +43,7 @@ A phone may lose its signal after the server saved something, so every change ca
 
 - The phone chooses the workout ID. The same workout sent many times is stored once.
 - The same plan sent again is answered with the saved plan, not with a conflict.
-- Day choices, rest notes and next targets replace what is there.
+- Day choices, day setups, rest notes and next targets replace what is there.
 
 A different content with an old `expected_version` answers 409 `workout_version_conflict`.
 
@@ -56,6 +60,7 @@ A different content with an old `expected_version` answers 409 `workout_version_
 | `DELETE /api/v1/workout/workouts/{id}`                   | Delete one (204)                        |
 | `PATCH /api/v1/workout/days`                             | Move, add or skip days, all or nothing  |
 | `PUT /api/v1/workout/days/{date}/rest-note`              | How the body feels on a rest day        |
+| `PUT /api/v1/workout/days/{date}/setup`                  | Prepare one day, or remove the setup    |
 | `PUT` / `DELETE /api/v1/workout/next-targets/{key}`      | Overrule the coach, or go back          |
 
 Error codes: `workout_not_enabled`, `workout_not_found`, `workout_plan_not_found`,
@@ -63,10 +68,11 @@ Error codes: `workout_not_enabled`, `workout_not_found`, `workout_plan_not_found
 
 ## Data and privacy
 
-Ten new tables, all owned by the account and removed with it: `workout_plans`,
+Twelve tables, all owned by the account and removed with it: `workout_plans`,
 `workout_plan_schedules`, `workout_plan_sessions`, `workout_plan_exercises`, `workouts`,
 `workout_entries`, `workout_sets`, `workout_day_choices`, `workout_rest_notes`,
-`workout_next_targets`. Notes and how the body feels are personal. They are never logged: logs carry
+`workout_next_targets`, and since migration `0016_workout_day_setup` `workout_day_setups` and
+`workout_setup_exercises`. Notes and how the body feels are personal. They are never logged: logs carry
 an operation name and a request ID only. POS gives no medical advice and stores no body weight here.
 The privacy policy must cover workouts and rest notes before anyone else uses this.
 
@@ -78,4 +84,5 @@ show it).
 ## Reverting
 
 Before merge: delete the branch. After merge: set `WORKOUT_ENABLED=false`. To remove it fully, run
-`alembic downgrade 0010_water` (this deletes all workout data), then revert the merge.
+`alembic downgrade 0010_water` (this deletes all workout data), then revert the merge. To remove only
+the day setups, run `alembic downgrade 0015_account_deleted_email` and revert `feat/workout-voice`.

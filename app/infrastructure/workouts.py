@@ -17,6 +17,7 @@ from app.domain.workouts import (
     Area,
     DayChoice,
     DayChoiceKind,
+    DaySetup,
     Exercise,
     Experience,
     Goal,
@@ -28,6 +29,8 @@ from app.domain.workouts import (
     RestFeeling,
     RestNote,
     Schedule,
+    SetupChange,
+    SetupExercise,
     WeightUnit,
     Workout,
     WorkoutEntry,
@@ -44,6 +47,8 @@ from app.infrastructure.database_diagnostics import (
 from app.infrastructure.onboarding import SqlAlchemyOnboardingUnitOfWork
 from app.infrastructure.workout_models import (
     WorkoutDayChoiceModel,
+    WorkoutSetupExerciseModel,
+    WorkoutDaySetupModel,
     WorkoutEntryModel,
     WorkoutModel,
     WorkoutNextTargetModel,
@@ -572,6 +577,92 @@ class SqlAlchemyWorkoutRepository:
             execution_options=_NO_SYNC,
         )
 
+    def day_setups(self, account_id: UUID, since: date) -> list[DaySetup]:
+        rows = self._session.execute(
+            select(WorkoutDaySetupModel.__table__)
+            .where(
+                WorkoutDaySetupModel.user_account_id == account_id,
+                WorkoutDaySetupModel.local_date >= since,
+            )
+            .order_by(WorkoutDaySetupModel.local_date)
+        ).all()
+        exercises: dict[UUID, list[SetupExercise]] = defaultdict(list)
+        if rows:
+            for row in self._session.execute(
+                select(WorkoutSetupExerciseModel.__table__)
+                .where(
+                    WorkoutSetupExerciseModel.workout_day_setup_id.in_(
+                        [row.id for row in rows]
+                    )
+                )
+                .order_by(WorkoutSetupExerciseModel.position)
+            ):
+                exercises[row.workout_day_setup_id].append(
+                    SetupExercise(
+                        SetupChange(row.change_kind),
+                        _exercise(row),
+                        row.set_count,
+                        row.target_amount,
+                        row.load_grams,
+                        None if row.set_amounts is None else tuple(row.set_amounts),
+                    )
+                )
+        return [
+            DaySetup(
+                row.local_date,
+                row.workout_plan_session_id,
+                row.start_time,
+                tuple(exercises[row.id]),
+                row.set_at,
+            )
+            for row in rows
+        ]
+
+    def save_day_setup(self, account_id: UUID, setup: DaySetup) -> None:
+        self.delete_day_setup(account_id, setup.local_date)
+        setup_id = uuid4()
+        self._insert(
+            WorkoutDaySetupModel,
+            [
+                {
+                    "id": setup_id,
+                    "user_account_id": account_id,
+                    "local_date": setup.local_date,
+                    "workout_plan_session_id": setup.plan_session_id,
+                    "start_time": setup.start_time,
+                    "set_at": setup.set_at,
+                }
+            ],
+        )
+        self._insert(
+            WorkoutSetupExerciseModel,
+            (
+                {
+                    "id": uuid4(),
+                    "workout_day_setup_id": setup_id,
+                    "position": position,
+                    "change_kind": item.change.value,
+                    **_exercise_values(item.exercise),
+                    "set_count": item.set_count,
+                    "target_amount": item.target_amount,
+                    "load_grams": item.load_grams,
+                    "set_amounts": (
+                        None if item.set_amounts is None else list(item.set_amounts)
+                    ),
+                }
+                for position, item in enumerate(setup.exercises)
+            ),
+        )
+
+    def delete_day_setup(self, account_id: UUID, day: date) -> None:
+        self._session.execute(
+            delete(WorkoutDaySetupModel).where(
+                WorkoutDaySetupModel.user_account_id == account_id,
+                WorkoutDaySetupModel.local_date == day,
+            ),
+            execution_options=_NO_SYNC,
+        )
+
     # ------------------------------------------------------------------ next time
 
     def next_targets(self, account_id: UUID) -> list[NextTarget]:
@@ -638,6 +729,7 @@ class SafeWorkoutDiagnostic:
             "workout_delete",
             "workout_days_change",
             "workout_rest_note_save",
+            "workout_day_setup_save",
             "workout_next_target_save",
             "workout_next_target_delete",
         }

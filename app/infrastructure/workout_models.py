@@ -1,6 +1,6 @@
 """Workout persistence. Owned by an account and removed with it."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from uuid import UUID
 
 from sqlalchemy import (
@@ -12,10 +12,11 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
+    Time,
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import ARRAY, TIMESTAMP, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.relational import RelationalBase
@@ -331,6 +332,72 @@ class WorkoutRestNoteModel(RelationalBase):
     local_date: Mapped[date] = mapped_column(Date, nullable=False)
     feeling_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
     note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class WorkoutDaySetupModel(RelationalBase):
+    """What was prepared for one day: when, which session, and other exercises."""
+
+    __tablename__ = "workout_day_setups"
+    __table_args__ = (
+        UniqueConstraint("user_account_id", "local_date"),
+        Index(None, "workout_plan_session_id"),
+    )
+    id: Mapped[UUID] = _key()
+    user_account_id: Mapped[UUID] = _account()
+    local_date: Mapped[date] = mapped_column(Date, nullable=False)
+    workout_plan_session_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("workout_plan_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    start_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    set_at: Mapped[datetime] = _instant()
+
+
+class WorkoutSetupExerciseModel(RelationalBase):
+    __tablename__ = "workout_setup_exercises"
+    __table_args__ = (
+        UniqueConstraint("workout_day_setup_id", "exercise_key"),
+        *_exercise_checks(),
+        CheckConstraint(
+            "change_kind IN ('added','changed','left_out')",
+            info={"purpose": "supported_change"},
+        ),
+        CheckConstraint(
+            "set_count BETWEEN 1 AND 10", info={"purpose": "set_count_bounded"}
+        ),
+        CheckConstraint(
+            "target_amount BETWEEN 1 AND 3600",
+            info={"purpose": "target_amount_bounded"},
+        ),
+        CheckConstraint(
+            "load_grams IS NULL OR (measure_kind = 'load_reps' AND load_grams BETWEEN 0 AND 500000)",
+            info={"purpose": "load_bounded"},
+        ),
+        CheckConstraint(
+            "set_amounts IS NULL OR (cardinality(set_amounts) = set_count AND 1 <= ALL (set_amounts) AND 3600 >= ALL (set_amounts) AND array_position(set_amounts, NULL) IS NULL)",
+            info={"purpose": "set_amounts_bounded"},
+        ),
+    )
+    id: Mapped[UUID] = _key()
+    workout_day_setup_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("workout_day_setups.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    change_kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    exercise_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    exercise_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    measure_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    area_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    set_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    target_amount: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Only when the sets differ, for example 12, 10 and 8 reps.
+    set_amounts: Mapped[list[int] | None] = mapped_column(
+        ARRAY(SmallInteger), nullable=True
+    )
+    load_grams: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class WorkoutNextTargetModel(RelationalBase):

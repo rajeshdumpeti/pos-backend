@@ -8,7 +8,7 @@ without a signal in the gym.
 
 import base64
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from hashlib import sha256
 import json
@@ -31,6 +31,8 @@ NOTE_LIMIT = 300
 # A phone can be without a signal for a long time. What was done must still be accepted.
 MAX_BACKDATE_DAYS = 366
 CHOICE_WINDOW_DAYS = 30
+# A day can be prepared one week ahead.
+SETUP_WINDOW_DAYS = 7
 ALL_WEEKDAYS = (1, 2, 3, 4, 5, 6, 7)
 
 _EXERCISE_KEY = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -115,6 +117,15 @@ class DayChoiceKind(StrEnum):
     ADDED = "added"
     MOVED = "moved"
     SKIPPED = "skipped"
+
+
+class SetupChange(StrEnum):
+    """``added``: not in the session. ``changed``: other numbers for one that is.
+    ``left_out``: not on this day."""
+
+    ADDED = "added"
+    CHANGED = "changed"
+    LEFT_OUT = "left_out"
 
 
 class RestFeeling(StrEnum):
@@ -488,6 +499,81 @@ class RestNote:
     local_date: date
     feeling: RestFeeling | None
     note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SetupExercise:
+    """An empty load is unknown: the app shows the last one, or asks at the gym.
+    ``set_amounts`` is only there when the sets differ, for example 12, 10 and 8 reps.
+    """
+
+    change: SetupChange
+    exercise: Exercise
+    set_count: int
+    target_amount: int
+    load_grams: int | None = None
+    set_amounts: tuple[int, ...] | None = None
+
+    def normalized(self) -> "SetupExercise":
+        exercise = self.exercise.normalized()
+        amounts = self.set_amounts
+        if amounts is not None:
+            if len(amounts) != self.set_count:
+                raise WorkoutValidationError("Every set needs its amount")
+            amounts = tuple(exercise.amount(item) for item in amounts)
+        return SetupExercise(
+            SetupChange(self.change),
+            exercise,
+            whole(self.set_count, 1, MAX_PLAN_SETS),
+            exercise.amount(self.target_amount),
+            exercise.load(self.load_grams),
+            amounts,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DaySetupIntent:
+    """What the person prepared for one day. It never changes the plan."""
+
+    plan_session_id: UUID | None = None
+    start_time: time | None = None
+    exercises: tuple[SetupExercise, ...] = ()
+
+    @property
+    def is_empty(self) -> bool:
+        return (
+            self.plan_session_id is None
+            and self.start_time is None
+            and not self.exercises
+        )
+
+    def normalized(self) -> "DaySetupIntent":
+        start = self.start_time
+        if start is not None and (
+            type(start) is not time
+            or start.tzinfo is not None
+            or start.second
+            or start.microsecond
+        ):
+            raise WorkoutValidationError("Invalid time")
+        if len(self.exercises) > MAX_ENTRIES:
+            raise WorkoutValidationError("Invalid exercise count")
+        exercises = tuple(item.normalized() for item in self.exercises)
+        keys = [item.exercise.key for item in exercises]
+        if len(set(keys)) != len(keys):
+            raise WorkoutValidationError("An exercise is listed twice")
+        return replace(self, exercises=exercises)
+
+
+@dataclass(frozen=True, slots=True)
+class DaySetup:
+    """``start_time`` is the phone's own clock. ``set_at`` tells it from a later "not today"."""
+
+    local_date: date
+    plan_session_id: UUID | None
+    start_time: time | None
+    exercises: tuple[SetupExercise, ...]
+    set_at: datetime
 
 
 @dataclass(frozen=True, slots=True)

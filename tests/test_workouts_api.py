@@ -100,6 +100,7 @@ def test_the_whole_flow():
         "day_choices": [],
         "rest_notes": [],
         "next_targets": [],
+        "day_setups": [],
     }
 
     created = client.put(f"{PATH}/plan", headers=AUTH, json=PLAN)
@@ -279,6 +280,66 @@ def test_wrong_workouts_are_refused(change):
     assert store.workouts == {}
 
 
+def test_a_day_can_be_prepared():
+    client, _, clock = make()
+    path = f"{PATH}/days/2027-01-18/setup"
+    curl = {
+        "exercise_key": "biceps_curl",
+        "exercise_name": "Biceps curl",
+        "measure": "load_reps",
+        "area": "arms",
+        "change": "added",
+        "set_count": 3,
+        "target_amount": 8,
+        "load_grams": 20_000,
+        "set_amounts": [12, 10, 8],
+    }
+    body = {"timezone": ZONE, "start_time": "18:00", "exercises": [curl]}
+    without_plan = client.put(path, headers=AUTH, json=body)
+    assert (without_plan.status_code, without_plan.json()["code"]) == (
+        404,
+        "workout_plan_not_found",
+    )
+    plan = client.put(f"{PATH}/plan", headers=AUTH, json=PLAN).json()["plan"]
+    session_id = plan["sessions"][0]["id"]
+    body["plan_session_id"] = session_id
+    saved = client.put(path, headers=AUTH, json=body)
+    assert saved.status_code == 200
+    assert saved.json()["plan"] == plan
+    (setup,) = saved.json()["day_setups"]
+    assert setup.pop("set_at") == "2027-01-18T17:00:00Z"
+    assert setup == {
+        "local_date": "2027-01-18",
+        "plan_session_id": session_id,
+        "start_time": "18:00",
+        "exercises": [curl],
+    }
+    assert client.put(path, headers=AUTH, json=body).json() == saved.json()
+    gone = client.put(path, headers=AUTH, json={"timezone": ZONE})
+    assert gone.json()["day_setups"] == []
+    changed = client.put(
+        path, headers=AUTH, json={**body, "plan_session_id": str(uuid4())}
+    )
+    assert (changed.status_code, changed.json()["code"]) == (
+        409,
+        "workout_version_conflict",
+    )
+    for bad in (
+        {"start_time": "6 PM"},
+        {"start_time": "24:00"},
+        {"exercises": [curl, curl]},
+        {"exercises": [{**curl, "set_count": 11}]},
+        {"exercises": [{**curl, "set_count": 2}]},
+        {"exercises": [{**curl, "measure": "reps"}]},
+        {"exercises": [{**curl, "change": "done"}]},
+        {"note": "x"},
+    ):
+        assert client.put(path, headers=AUTH, json={**body, **bad}).status_code == 422
+    for day in ("2027-01-17", "2027-01-26"):
+        far = client.put(f"{PATH}/days/{day}/setup", headers=AUTH, json=body)
+        assert far.status_code == 422
+
+
 def test_logs_hold_codes_only(caplog):
     caplog.set_level("INFO", logger="pos.workouts.persistence")
     client, *_ = make(diagnostic=SafeWorkoutDiagnostic())
@@ -293,15 +354,38 @@ def test_logs_hold_codes_only(caplog):
         headers=AUTH,
         json={"timezone": ZONE, "feeling": "very_sore", "note": "private-body"},
     )
+    client.put(f"{PATH}/plan", headers=AUTH, json=PLAN)
+    caplog.records.pop()
+    client.put(
+        f"{PATH}/days/2027-01-18/setup",
+        headers=AUTH,
+        json={
+            "timezone": ZONE,
+            "start_time": "18:00",
+            "exercises": [
+                {
+                    **BENCH,
+                    "exercise_name": "private-curl",
+                    "change": "added",
+                    "set_count": 3,
+                    "target_amount": 10,
+                    "load_grams": 40_000,
+                }
+            ],
+        },
+    )
     assert [record.operation for record in caplog.records] == [
         "workout_save",
         "workout_rest_note_save",
+        "workout_day_setup_save",
     ]
     written = json.dumps([record.__dict__ for record in caplog.records], default=str)
     for secret in (
         "private-name",
         "private-note",
         "private-body",
+        "private-curl",
+        "18:00",
         "very_sore",
         "bench",
         "40000",
@@ -350,6 +434,7 @@ def test_openapi_names_every_operation():
         "delete_workout",
         "change_workout_days",
         "save_workout_rest_note",
+        "save_workout_day_setup",
         "save_workout_next_target",
         "delete_workout_next_target",
     }
