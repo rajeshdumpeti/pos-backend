@@ -77,6 +77,7 @@ class Measure(StrEnum):
     REPS = "reps"
     SECONDS = "seconds"
     MINUTES = "minutes"
+    STEPS = "steps"
 
 
 class Area(StrEnum):
@@ -139,6 +140,7 @@ AMOUNT_LIMITS = {
     Measure.REPS: 1_000,
     Measure.SECONDS: 3_600,
     Measure.MINUTES: 1_440,
+    Measure.STEPS: 30_000,
 }
 
 

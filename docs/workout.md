@@ -36,6 +36,8 @@ too. One set of rules in one place also means the phone and the server can never
   are `added`, `changed` or `left_out`. It never changes the plan. An exercise without a load has an
   unknown load, never a guessed one. `set_amounts` is only there when the sets differ. When a day has
   both a choice ("not today") and a setup, the later one counts.
+- A set is counted in reps, seconds, minutes or steps (`0017_workout_steps`), each with its own limit.
+  Steps are typed by the person, 30,000 at most. POS does not read them from the phone.
 
 ## Safe to repeat
 
@@ -86,3 +88,5 @@ show it).
 Before merge: delete the branch. After merge: set `WORKOUT_ENABLED=false`. To remove it fully, run
 `alembic downgrade 0010_water` (this deletes all workout data), then revert the merge. To remove only
 the day setups, run `alembic downgrade 0015_account_deleted_email` and revert `feat/workout-voice`.
+To remove only the steps, run `alembic downgrade 0016_workout_day_setup` and revert
+`feat/workout-finish`: walks stay and are counted in minutes again, about 100 steps for one minute.

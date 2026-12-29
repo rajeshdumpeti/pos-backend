@@ -67,7 +67,8 @@ Weekday = Annotated[int, Field(ge=1, le=7, strict=True)]
 ExerciseKey = Annotated[
     str, Field(strict=True, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$")
 ]
-Amount = Annotated[int, Field(ge=1, le=3_600, strict=True)]
+# The most of any measure. Each measure has its own limit in the domain.
+Amount = Annotated[int, Field(ge=1, le=30_000, strict=True)]
 Load = Annotated[int, Field(ge=0, le=MAX_LOAD_GRAMS, strict=True)]
 Distance = Annotated[int, Field(ge=1, le=MAX_DISTANCE_METERS, strict=True)]
 Note = Annotated[str, Field(max_length=NOTE_LIMIT, strict=True)]
