@@ -1,7 +1,7 @@
 """Workout rules: facts are kept, repeated requests are safe, history never changes."""
 
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -10,8 +10,11 @@ from app.domain.workouts import (
     MAX_WORKOUTS_A_DAY,
     DayChange,
     DayChoiceKind,
+    DaySetupIntent,
     Measure,
     RestFeeling,
+    SetupChange,
+    SetupExercise,
     WorkoutConflictError,
     WorkoutLimitError,
     WorkoutNotFoundError,
@@ -537,3 +540,60 @@ def test_measures_have_their_own_limits():
     assert replace(BENCH, measure=Measure.SECONDS).amount(3_600) == 3_600
     with pytest.raises(WorkoutValidationError):
         replace(BENCH, measure=Measure.MINUTES).amount(1_441)
+
+
+# ------------------------------------------------------------------ a prepared day
+
+
+def test_a_setup_never_changes_the_plan_and_follows_it():
+    account, _, clock, service = fixture()
+    plan = save_plan(service, account).plan
+    legs = plan.sessions[1].id
+    curl = SetupExercise(SetupChange.ADDED, BENCH, 3, 10)
+
+    def prepare(day=MONDAY, **values):
+        return service.save_day_setup(account, day, DaySetupIntent(**values), ZONE, RID)
+
+    first = prepare(plan_session_id=legs, exercises=(curl,))
+    assert first.plan == plan
+    # A later "not today" counts more, and preparing the day again counts more than that.
+    clock.minutes = 5
+    again = prepare(plan_session_id=legs, exercises=(curl,))
+    assert again.day_setups[0].set_at > first.day_setups[0].set_at
+    assert [
+        item.local_date
+        for item in prepare(MONDAY + timedelta(days=7), start_time=time(6)).day_setups
+    ] == [
+        MONDAY,
+        MONDAY + timedelta(days=7),
+    ]
+    # The session goes, what was added stays.
+    kept = save_plan(
+        service,
+        account,
+        edited(
+            plan,
+            sessions=(session("Upper body", planned(BENCH), id=plan.sessions[0].id),),
+        ),
+        1,
+    ).day_setups[0]
+    assert (kept.plan_session_id, kept.exercises) == (None, (curl,))
+    clock.forward()
+    with pytest.raises(WorkoutValidationError):
+        prepare(start_time=time(18))
+
+
+def test_a_setup_refuses_wrong_values():
+    for wrong in (
+        DaySetupIntent(start_time=time(18, 0, 5)),
+        DaySetupIntent(start_time=time(18, tzinfo=UTC)),
+        DaySetupIntent(
+            exercises=(SetupExercise(SetupChange.ADDED, PUSH_UP, 3, 10, 5),)
+        ),
+        DaySetupIntent(
+            exercises=(SetupExercise(SetupChange.ADDED, BENCH, 2, 10, None, (1,)),)
+        ),
+        DaySetupIntent(exercises=(SetupExercise(SetupChange.ADDED, BENCH, 2, 10),) * 2),
+    ):
+        with pytest.raises(WorkoutValidationError):
+            wrong.normalized()

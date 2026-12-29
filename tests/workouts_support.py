@@ -52,6 +52,7 @@ class Store:
     def __init__(self):
         self.plans, self.workouts = {}, {}
         self.choices, self.rest_notes, self.targets = {}, {}, {}
+        self.setups = {}
         self.fail_commit = False
 
 
@@ -74,6 +75,9 @@ class Repository:
         for key, choice in self.store.choices.items():
             if choice.plan_session_id in gone:
                 self.store.choices[key] = replace(choice, plan_session_id=None)
+        for key, setup in self.store.setups.items():
+            if setup.plan_session_id in gone:
+                self.store.setups[key] = replace(setup, plan_session_id=None)
 
     def save_plan(self, plan):
         current = self.store.plans.get(plan.user_account_id)
@@ -146,6 +150,15 @@ class Repository:
 
     def delete_rest_note(self, account_id, day):
         self.store.rest_notes.pop((account_id, day), None)
+
+    def day_setups(self, account_id, since):
+        return self._since(self.store.setups, account_id, since)
+
+    def save_day_setup(self, account_id, setup):
+        self.store.setups[account_id, setup.local_date] = setup
+
+    def delete_day_setup(self, account_id, day):
+        self.store.setups.pop((account_id, day), None)
 
     def next_targets(self, account_id):
         return [

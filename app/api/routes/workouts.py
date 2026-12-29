@@ -12,6 +12,7 @@ from app.api.routes.onboarding import require_completed_onboarding
 from app.api.workout_schemas import (
     ChangeDaysRequest,
     DeletePlanQuery,
+    SaveDaySetupRequest,
     SaveNextTargetRequest,
     SavePlanRequest,
     SaveRestNoteRequest,
@@ -254,6 +255,34 @@ def create_workouts_router(
                 local_date,
                 payload.feeling,
                 payload.note,
+                payload.timezone,
+                get_request_id(request),
+            )
+        )
+
+    @router.put(
+        PREFIX + "/days/{local_date}/setup",
+        operation_id="save_workout_day_setup",
+        response_model=WorkoutOverviewResponse,
+        responses=writes,
+        summary="Prepare one day: when, which session and other exercises",
+        description=(
+            "Replaces what was prepared for this day, up to one week ahead. The plan does "
+            "not change. Without a session, a time and exercises, the setup is removed."
+        ),
+    )
+    def save_day_setup(
+        local_date: date,
+        payload: SaveDaySetupRequest,
+        request: Request,
+        state: State,
+        workouts: Service,
+    ) -> WorkoutOverviewResponse:
+        return WorkoutOverviewResponse.build(
+            workouts.save_day_setup(
+                state.user_account_id,
+                local_date,
+                payload.intent(),
                 payload.timezone,
                 get_request_id(request),
             )

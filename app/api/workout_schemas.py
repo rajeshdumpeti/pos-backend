@@ -4,13 +4,14 @@ Loads are whole grams and distances whole meters, so a value never changes when 
 it in other units. An empty amount means "not done". It is never sent as zero.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from app.api.planning_schemas import ClosedSchema
+from app.api.program_schemas import ClockTime
 from app.application.workouts import WorkoutOverview, WorkoutPage
 from app.domain.workouts import (
     MAX_DISTANCE_METERS,
@@ -24,6 +25,8 @@ from app.domain.workouts import (
     Area,
     DayChange,
     DayChoiceKind,
+    DaySetup,
+    DaySetupIntent,
     Exercise,
     Experience,
     Goal,
@@ -33,6 +36,8 @@ from app.domain.workouts import (
     PlanSessionIntent,
     PlanSource,
     RestFeeling,
+    SetupChange,
+    SetupExercise,
     WeightUnit,
     Workout,
     WorkoutEntry,
@@ -96,6 +101,23 @@ class PlanExerciseSchema(ExerciseFields):
     set_count: int = Field(ge=1, le=MAX_PLAN_SETS, strict=True)
     target_amount: Amount
     start_load_grams: Load | None = None
+
+
+class SetupExerciseSchema(ExerciseFields):
+    change: SetupChange = Field(
+        description="added to the session, changed numbers, or left out on this day"
+    )
+    set_count: int = Field(ge=1, le=MAX_PLAN_SETS, strict=True)
+    target_amount: Amount
+    load_grams: Load | None = Field(
+        default=None, description="Empty when nobody said a weight"
+    )
+    set_amounts: list[Amount] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_PLAN_SETS,
+        description="One for each set, only when the sets differ",
+    )
 
 
 class WorkoutSetSchema(ClosedSchema):
@@ -275,6 +297,37 @@ class SaveRestNoteRequest(ClosedSchema):
     note: Note | None
 
 
+class SaveDaySetupRequest(ClosedSchema):
+    timezone: Timezone
+    plan_session_id: UUID | None = Field(
+        default=None,
+        description="Another session of the plan than the one that is next",
+    )
+    start_time: ClockTime | None = Field(
+        default=None, description="On the phone's own clock"
+    )
+    exercises: list[SetupExerciseSchema] = Field(
+        default_factory=list, max_length=MAX_ENTRIES
+    )
+
+    def intent(self) -> DaySetupIntent:
+        return DaySetupIntent(
+            self.plan_session_id,
+            None if self.start_time is None else time.fromisoformat(self.start_time),
+            tuple(
+                SetupExercise(
+                    item.change,
+                    item.exercise(),
+                    item.set_count,
+                    item.target_amount,
+                    item.load_grams,
+                    None if item.set_amounts is None else tuple(item.set_amounts),
+                )
+                for item in self.exercises
+            ),
+        )
+
+
 class SaveNextTargetRequest(ClosedSchema):
     timezone: Timezone
     target_amount: Amount
@@ -387,6 +440,42 @@ class RestNoteResponse(ClosedSchema):
     note: str | None
 
 
+class DaySetupResponse(ClosedSchema):
+    local_date: date
+    plan_session_id: UUID | None
+    start_time: str | None
+    exercises: list[SetupExerciseSchema]
+    set_at: datetime = Field(
+        description="A day choice made after this moment counts more than the setup"
+    )
+
+    @classmethod
+    def build(cls, setup: DaySetup) -> "DaySetupResponse":
+        return cls(
+            local_date=setup.local_date,
+            plan_session_id=setup.plan_session_id,
+            start_time=(
+                None
+                if setup.start_time is None
+                else setup.start_time.isoformat(timespec="minutes")
+            ),
+            exercises=[
+                SetupExerciseSchema(
+                    **ExerciseFields.of(item.exercise),
+                    change=item.change,
+                    set_count=item.set_count,
+                    target_amount=item.target_amount,
+                    load_grams=item.load_grams,
+                    set_amounts=(
+                        None if item.set_amounts is None else list(item.set_amounts)
+                    ),
+                )
+                for item in setup.exercises
+            ],
+            set_at=setup.set_at,
+        )
+
+
 class NextTargetResponse(ClosedSchema):
     exercise_key: str
     target_amount: int
@@ -406,6 +495,9 @@ class WorkoutOverviewResponse(ClosedSchema):
     rest_notes: list[RestNoteResponse]
     next_targets: list[NextTargetResponse] = Field(
         description="Chosen by the person. A workout finished after set_at uses it up."
+    )
+    day_setups: list[DaySetupResponse] = Field(
+        description="What was prepared for single days. It never changes the plan."
     )
 
     @classmethod
@@ -437,6 +529,7 @@ class WorkoutOverviewResponse(ClosedSchema):
                 NextTargetResponse.model_validate(item)
                 for item in overview.next_targets
             ],
+            day_setups=[DaySetupResponse.build(item) for item in overview.day_setups],
         )
 
 

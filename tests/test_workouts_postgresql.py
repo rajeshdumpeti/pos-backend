@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 import os
 from uuid import uuid4
 
@@ -20,7 +20,10 @@ from app.application.workouts import WorkoutService
 from app.domain.workouts import (
     DayChange,
     DayChoiceKind,
+    DaySetupIntent,
     RestFeeling,
+    SetupChange,
+    SetupExercise,
     WorkoutConflictError,
     WorkoutNotFoundError,
 )
@@ -29,6 +32,8 @@ from app.infrastructure.database import create_database_engine, dispose_database
 from app.infrastructure.relational import RELATIONAL_METADATA
 from app.infrastructure.workout_models import (
     WorkoutDayChoiceModel,
+    WorkoutSetupExerciseModel,
+    WorkoutDaySetupModel,
     WorkoutEntryModel,
     WorkoutModel,
     WorkoutNextTargetModel,
@@ -78,6 +83,8 @@ TABLES = (
     WorkoutDayChoiceModel,
     WorkoutRestNoteModel,
     WorkoutNextTargetModel,
+    WorkoutDaySetupModel,
+    WorkoutSetupExerciseModel,
 )
 DAY = timedelta(days=1)
 
@@ -132,6 +139,18 @@ def full_workout(session_id=None):
     )
 
 
+def setup(session_id=None):
+    return DaySetupIntent(
+        session_id,
+        time(18, 30),
+        (
+            SetupExercise(SetupChange.ADDED, BENCH, 3, 8, 42_500, (12, 10, 8)),
+            SetupExercise(SetupChange.CHANGED, SQUAT, 4, 8),
+            SetupExercise(SetupChange.LEFT_OUT, PUSH_UP, 3, 12),
+        ),
+    )
+
+
 def fill(service, account):
     plan = save_plan(service, account).plan
     workout = save(service, account, full_workout(plan.sessions[0].id))
@@ -143,6 +162,7 @@ def fill(service, account):
     )
     service.save_rest_note(account, MONDAY, RestFeeling.VERY_SORE, "Legs", ZONE, RID)
     service.save_next_target(account, "bench_press", 10, 45_000, ZONE, RID)
+    service.save_day_setup(account, MONDAY, setup(plan.sessions[1].id), ZONE, RID)
     return plan, workout
 
 
@@ -157,6 +177,12 @@ def test_everything_round_trips(engine):
     assert overview.choices[0].plan_session_position == 1
     assert overview.rest_notes[0].note == "Legs"
     assert overview.next_targets[0].load_grams == 45_000
+    (prepared,) = overview.day_setups
+    assert (prepared.start_time, prepared.exercises) == (
+        time(18, 30),
+        setup().exercises,
+    )
+    assert prepared.plan_session_id == plan.sessions[1].id
 
     changed = save_plan(
         service,
@@ -317,6 +343,12 @@ def test_the_database_itself_refuses_wrong_facts(engine):
         "UPDATE workout_rest_notes SET feeling_code = NULL, note = NULL",
         "UPDATE workout_day_choices SET choice_kind = 'maybe'",
         "UPDATE workout_next_targets SET target_amount = 0",
+        "UPDATE workout_setup_exercises SET change_kind = 'done'",
+        "UPDATE workout_setup_exercises SET set_count = 11",
+        "UPDATE workout_setup_exercises SET set_count = 2 WHERE set_amounts IS NOT NULL",
+        "UPDATE workout_setup_exercises SET set_amounts = '{12,NULL,8}' WHERE set_amounts IS NOT NULL",
+        "UPDATE workout_setup_exercises SET measure_kind = 'reps' WHERE load_grams IS NOT NULL",
+        "UPDATE workout_setup_exercises SET exercise_key = 'squat'",
     ):
         with pytest.raises(IntegrityError), engine.begin() as connection:
             connection.execute(text(statement))

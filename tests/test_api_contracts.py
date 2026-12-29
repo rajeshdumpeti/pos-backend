@@ -216,6 +216,7 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "delete_workout",
         "change_workout_days",
         "save_workout_rest_note",
+        "save_workout_day_setup",
         "save_workout_next_target",
         "delete_workout_next_target",
         "get_focus",

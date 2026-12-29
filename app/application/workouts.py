@@ -18,9 +18,12 @@ from app.domain.workouts import (
     MAX_LOAD_GRAMS,
     MAX_NEXT_TARGETS,
     MAX_WORKOUTS_A_DAY,
+    SETUP_WINDOW_DAYS,
     DayChange,
     DayChoice,
     DayChoiceKind,
+    DaySetup,
+    DaySetupIntent,
     NextTarget,
     PlanIntent,
     PlanSession,
@@ -65,6 +68,9 @@ class WorkoutRepository(Protocol):
     def rest_notes(self, account_id: UUID, since: date) -> list[RestNote]: ...
     def save_rest_note(self, account_id: UUID, note: RestNote) -> None: ...
     def delete_rest_note(self, account_id: UUID, day: date) -> None: ...
+    def day_setups(self, account_id: UUID, since: date) -> list[DaySetup]: ...
+    def save_day_setup(self, account_id: UUID, setup: DaySetup) -> None: ...
+    def delete_day_setup(self, account_id: UUID, day: date) -> None: ...
     def next_targets(self, account_id: UUID) -> list[NextTarget]: ...
     def save_next_target(self, account_id: UUID, target: NextTarget) -> None: ...
     def delete_next_target(self, account_id: UUID, key: str) -> None: ...
@@ -98,6 +104,7 @@ class WorkoutOverview:
     choices: tuple[DayChoice, ...]
     rest_notes: tuple[RestNote, ...]
     next_targets: tuple[NextTarget, ...]
+    day_setups: tuple[DaySetup, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +155,7 @@ class WorkoutService:
             tuple(store.choices(account_id, since)),
             tuple(store.rest_notes(account_id, since)),
             tuple(store.next_targets(account_id)),
+            tuple(store.day_setups(account_id, since)),
         )
 
     def overview(
@@ -480,6 +488,50 @@ class WorkoutService:
             result = self._overview(unit, account_id, today)
             unit.commit()
         self._emit("workout_rest_note_save", request_id)
+        return result
+
+    def save_day_setup(
+        self,
+        account_id: UUID,
+        day: date,
+        intent: DaySetupIntent,
+        timezone: str,
+        request_id: str,
+    ) -> WorkoutOverview:
+        """Replaces what was prepared for this day. An empty one removes it."""
+        intent = intent.normalized()
+        today = self._today(timezone)
+        if type(day) is not date or not today <= day <= today + timedelta(
+            days=SETUP_WINDOW_DAYS
+        ):
+            raise WorkoutValidationError("Invalid date")
+        with self.factory(request_id) as unit:
+            store = unit.workouts
+            store.lock_account(account_id)
+            if intent.is_empty:
+                store.delete_day_setup(account_id, day)
+            else:
+                plan = store.plan(account_id)
+                if plan is None:
+                    raise WorkoutPlanNotFoundError("Plan not found")
+                if (
+                    intent.plan_session_id is not None
+                    and plan.position_of(intent.plan_session_id) is None
+                ):
+                    raise WorkoutConflictError("The plan changed")
+                store.save_day_setup(
+                    account_id,
+                    DaySetup(
+                        day,
+                        intent.plan_session_id,
+                        intent.start_time,
+                        intent.exercises,
+                        utc(self.clock()),
+                    ),
+                )
+            result = self._overview(unit, account_id, today)
+            unit.commit()
+        self._emit("workout_day_setup_save", request_id)
         return result
 
     # -------------------------------------------------------------------- next time

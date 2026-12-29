@@ -159,5 +159,7 @@ def test_migration_matches_the_model_and_can_be_reverted(engine):  # noqa: F811
         "review_weeks",
         "review_days",
         "review_left_out",
+        "workout_day_setups",
+        "workout_setup_exercises",
     }
     assert differences() == []
