@@ -31,6 +31,7 @@ BENCH = Exercise("bench_press", "Bench press", Measure.LOAD_REPS, Area.CHEST)
 SQUAT = Exercise("squat", "Squat", Measure.LOAD_REPS, Area.LEGS)
 PUSH_UP = Exercise("push_up", "Push-up", Measure.REPS, Area.CHEST)
 WALK = Exercise("brisk_walk", "Brisk walk", Measure.MINUTES, Area.CARDIO)
+STEPS = Exercise("walk_steps", "Walk", Measure.STEPS, Area.CARDIO)
 
 
 class Clock:

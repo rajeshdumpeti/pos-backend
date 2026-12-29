@@ -21,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.relational import RelationalBase
 
-_MEASURES = "'load_reps','reps','seconds','minutes'"
+_MEASURES = "'load_reps','reps','seconds','minutes','steps'"
 _AREAS = "'chest','back','shoulders','legs','arms','core','cardio','other'"
 
 
@@ -136,7 +136,7 @@ class WorkoutPlanExerciseModel(RelationalBase):
             "set_count BETWEEN 1 AND 10", info={"purpose": "set_count_bounded"}
         ),
         CheckConstraint(
-            "target_amount BETWEEN 1 AND 3600",
+            "target_amount BETWEEN 1 AND 30000",
             info={"purpose": "target_amount_bounded"},
         ),
         CheckConstraint(
@@ -217,7 +217,7 @@ class WorkoutEntryModel(RelationalBase):
             info={"purpose": "planned_set_count_bounded"},
         ),
         CheckConstraint(
-            "target_amount BETWEEN 1 AND 3600 AND goal_amount BETWEEN 1 AND 3600",
+            "target_amount BETWEEN 1 AND 30000 AND goal_amount BETWEEN 1 AND 30000",
             info={"purpose": "targets_bounded"},
         ),
         CheckConstraint(
@@ -259,7 +259,7 @@ class WorkoutSetModel(RelationalBase):
         UniqueConstraint("workout_entry_id", "position"),
         CheckConstraint("position >= 0", info={"purpose": "position_not_negative"}),
         CheckConstraint(
-            "amount IS NULL OR amount BETWEEN 1 AND 3600",
+            "amount IS NULL OR amount BETWEEN 1 AND 30000",
             info={"purpose": "amount_bounded"},
         ),
         CheckConstraint(
@@ -367,7 +367,7 @@ class WorkoutSetupExerciseModel(RelationalBase):
             "set_count BETWEEN 1 AND 10", info={"purpose": "set_count_bounded"}
         ),
         CheckConstraint(
-            "target_amount BETWEEN 1 AND 3600",
+            "target_amount BETWEEN 1 AND 30000",
             info={"purpose": "target_amount_bounded"},
         ),
         CheckConstraint(
@@ -375,7 +375,7 @@ class WorkoutSetupExerciseModel(RelationalBase):
             info={"purpose": "load_bounded"},
         ),
         CheckConstraint(
-            "set_amounts IS NULL OR (cardinality(set_amounts) = set_count AND 1 <= ALL (set_amounts) AND 3600 >= ALL (set_amounts) AND array_position(set_amounts, NULL) IS NULL)",
+            "set_amounts IS NULL OR (cardinality(set_amounts) = set_count AND 1 <= ALL (set_amounts) AND 30000 >= ALL (set_amounts) AND array_position(set_amounts, NULL) IS NULL)",
             info={"purpose": "set_amounts_bounded"},
         ),
     )
@@ -405,7 +405,7 @@ class WorkoutNextTargetModel(RelationalBase):
     __table_args__ = (
         UniqueConstraint("user_account_id", "exercise_key"),
         CheckConstraint(
-            "target_amount BETWEEN 1 AND 3600",
+            "target_amount BETWEEN 1 AND 30000",
             info={"purpose": "target_amount_bounded"},
         ),
         CheckConstraint(

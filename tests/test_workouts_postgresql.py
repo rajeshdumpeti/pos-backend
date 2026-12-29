@@ -57,6 +57,7 @@ from tests.workouts_support import (
     PUSH_UP,
     RID,
     SQUAT,
+    STEPS,
     WALK,
     ZONE,
     Clock,
@@ -329,12 +330,53 @@ def test_history_pages_in_the_database(engine):
     assert seen == [w.id for w in service.overview(account, ZONE, RID).recent]
 
 
+def test_steps_are_kept_and_become_minutes_when_reverted(engine):
+    account, service = _active_account(engine), make_service(engine)
+    save_plan(service, account)
+    walk = entry(STEPS, sets=done(6_400, None), target_amount=6_000, goal_amount=6_000)
+    workout = save(service, account, workout_intent(MONDAY, walk))
+    ahead = DaySetupIntent(
+        None, None, (SetupExercise(SetupChange.ADDED, STEPS, 1, 30_000),)
+    )
+    service.save_day_setup(account, MONDAY, ahead, ZONE, RID)
+    service.save_next_target(account, "walk_steps", 8_000, None, ZONE, RID)
+    assert service.get(account, workout.id, RID).entries == workout.entries
+    assert service.overview(account, ZONE, RID).day_setups[0].exercises == (
+        ahead.exercises
+    )
+    with bind_alembic_to_test_database(TEST_URL):
+        command.downgrade(Config("alembic.ini"), "0016_workout_day_setup")
+        try:
+            with engine.connect() as connection:
+                facts = connection.execute(
+                    text(
+                        "SELECT e.measure_kind, e.target_amount, s.amount "
+                        "FROM workout_entries e JOIN workout_sets s "
+                        "ON s.workout_entry_id = e.id ORDER BY s.position"
+                    )
+                ).all()
+                prepared = connection.execute(
+                    text(
+                        "SELECT measure_kind, target_amount FROM workout_setup_exercises"
+                    )
+                ).all()
+                target = connection.scalar(
+                    text("SELECT target_amount FROM workout_next_targets")
+                )
+        finally:
+            command.upgrade(Config("alembic.ini"), "head")
+    assert [tuple(row) for row in facts] == [("minutes", 60, 64), ("minutes", 60, None)]
+    assert [tuple(row) for row in prepared] == [("minutes", 300)]
+    assert target == 80
+
+
 def test_the_database_itself_refuses_wrong_facts(engine):
     account, service = _active_account(engine), make_service(engine)
     fill(service, account)
     for statement in (
         "INSERT INTO workout_plans SELECT gen_random_uuid(), user_account_id, source_kind, goal_code, experience_code, weight_unit, rotation_from, created_at, updated_at, version FROM workout_plans",
         "UPDATE workout_sets SET amount = 0",
+        "UPDATE workout_sets SET amount = 30001",
         "UPDATE workout_sets SET amount = NULL WHERE load_grams IS NOT NULL",
         "UPDATE workout_entries SET replaces_exercise_name = NULL WHERE replaces_exercise_key IS NOT NULL",
         "UPDATE workout_entries SET measure_kind = 'reps' WHERE target_load_grams IS NOT NULL",

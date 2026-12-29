@@ -29,6 +29,7 @@ from tests.workouts_support import (
     PUSH_UP,
     RID,
     SQUAT,
+    STEPS,
     WALK,
     ZONE,
     done,
@@ -540,6 +541,33 @@ def test_measures_have_their_own_limits():
     assert replace(BENCH, measure=Measure.SECONDS).amount(3_600) == 3_600
     with pytest.raises(WorkoutValidationError):
         replace(BENCH, measure=Measure.MINUTES).amount(1_441)
+    assert STEPS.amount(30_000) == 30_000
+    with pytest.raises(WorkoutValidationError):
+        STEPS.amount(30_001)
+    # The API lets the largest number of any measure through, so the domain has to stop this one.
+    with pytest.raises(WorkoutValidationError):
+        replace(BENCH, measure=Measure.REPS).amount(6_000)
+
+
+def test_a_walk_can_be_counted_in_steps_but_has_no_distance():
+    account, _, _, service = fixture()
+    walk = entry(STEPS, sets=done(6_400), target_amount=6_000, goal_amount=6_000)
+    saved = save(service, account, workout_intent(MONDAY, walk))
+    assert saved.entries[0].sets[0].amount == 6_400
+    with pytest.raises(WorkoutValidationError):
+        save(
+            service,
+            account,
+            workout_intent(
+                MONDAY,
+                entry(
+                    STEPS,
+                    sets=done(6_400, distance=4_000),
+                    target_amount=6_000,
+                    goal_amount=6_000,
+                ),
+            ),
+        )
 
 
 # ------------------------------------------------------------------ a prepared day
