@@ -236,3 +236,17 @@ def test_a_move_is_saved_with_the_change_and_only_then():
     plans.complete(account, item.id, 6, "t")
     assert len(store.moves) == 2
 
+
+
+def test_done_can_be_corrected_to_when_it_really_was():
+    account, _, _, _, _, plans = fixture()
+    clock = {"now": plans.clock()}
+    plans.clock = lambda: clock["now"]
+    item = plans.create(account, intent(), "a", "test")
+    clock["now"] += timedelta(days=2)
+    for bad in (item.created_at - timedelta(minutes=1), clock["now"] + timedelta(1)):
+        with pytest.raises(PlanValidationError):
+            plans.complete(account, item.id, 1, "test", bad)
+    when = item.created_at + timedelta(hours=1)
+    done = plans.complete(account, item.id, 1, "test", when)
+    assert (done.completed_at, done.updated_at) == (when, clock["now"])

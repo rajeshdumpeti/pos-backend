@@ -256,3 +256,20 @@ def test_openapi_names_both_operations():
     day = schema["paths"][PATH + "/days/{local_date}"]
     assert day["put"]["operationId"] == "set_water_day"
     assert schema["x-pos-water-contract-version"] == "1.0"
+
+
+def test_a_past_day_changes_only_when_it_is_corrected_on_purpose():
+    client, *_ = make()
+
+    def correct(day):
+        return client.put(
+            f"{PATH}/days/{day}",
+            headers=AUTH,
+            json={"timezone": ZONE, "filled_glasses": [1, 2], "is_correction": True},
+        )
+
+    yesterday = TODAY - timedelta(days=1)
+    assert pour(client, 1, day=yesterday).status_code == 409
+    assert correct(yesterday).json()["days"][-2]["filled_count"] == 2
+    for bad in (TODAY + timedelta(days=1), TODAY - timedelta(days=32)):
+        assert correct(bad).status_code == 409

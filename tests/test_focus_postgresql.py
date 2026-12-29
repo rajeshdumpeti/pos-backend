@@ -153,5 +153,11 @@ def test_migration_matches_the_model_and_can_be_reverted(engine):  # noqa: F811
         left = set(inspect(engine).get_table_names())
         command.upgrade(Config("alembic.ini"), "head")
     # Newer revisions are taken back on the way.
-    assert before - left == {"focus_rounds", "plan_item_moves"}
+    assert before - left == {
+        "focus_rounds",
+        "plan_item_moves",
+        "review_weeks",
+        "review_days",
+        "review_left_out",
+    }
     assert differences() == []

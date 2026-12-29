@@ -218,6 +218,7 @@ def create_planning_router(
                 plan_item_id,
                 payload.expected_version,
                 get_request_id(request),
+                payload.completed_at,
             )
         )
 

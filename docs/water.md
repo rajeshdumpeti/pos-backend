@@ -14,6 +14,7 @@ other endpoint reads this setting.
 - Eight glasses, numbered 1 to 8. The day keeps which ones are full.
 - Only today can change. The request's timezone decides what today is. Any other day answers
   409 `water_day_closed`.
+- `is_correction: true` corrects a past day on purpose, up to 31 days back. The Review page uses it.
 - A save replaces the whole day, so repeating a request is safe. The last save wins.
 - A day with no full glass has no row.
 - History is the last 7 days, oldest first, and today is last. `has_history` is true once there is

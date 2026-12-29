@@ -83,7 +83,8 @@ def create_water_router(
         summary="Replace today's full glasses",
         description=(
             "Send every glass that is full. Repeating a request is safe. Any day "
-            "other than today answers 409 water_day_closed."
+            "other than today answers 409 water_day_closed, unless is_correction says "
+            "that the person corrects a past day on purpose."
         ),
     )
     def set_day(
@@ -100,6 +101,7 @@ def create_water_router(
                 payload.filled_glasses,
                 payload.timezone,
                 get_request_id(request),
+                is_correction=payload.is_correction,
             )
         )
 

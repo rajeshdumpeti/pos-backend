@@ -58,7 +58,11 @@ class PlanningInputSchema(ClosedSchema):
         return value
 
     @field_validator(
-        "scheduled_start_at", "scheduled_end_at", mode="before", check_fields=False
+        "scheduled_start_at",
+        "scheduled_end_at",
+        "completed_at",
+        mode="before",
+        check_fields=False,
     )
     @classmethod
     def explicit_timestamp(cls, value):
@@ -137,8 +141,21 @@ class UpdatePlanItemRequest(PlanningInputSchema):
         return self
 
 
-class CompletePlanItemRequest(ClosedSchema):
+class CompletePlanItemRequest(PlanningInputSchema):
     expected_version: int = Field(ge=1, strict=True)
+    completed_at: datetime | None = Field(
+        default=None,
+        description=(
+            "Only to correct the past: about when it was really done, with an offset. "
+            "Up to 31 days back and not before the item existed. Without it, now."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_completion(self):
+        if self.completed_at is not None and self.completed_at.utcoffset() is None:
+            raise ValueError("An offset is required")
+        return self
 
 
 class ReopenPlanItemRequest(ClosedSchema):
