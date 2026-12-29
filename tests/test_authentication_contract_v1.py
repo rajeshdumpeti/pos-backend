@@ -1,4 +1,4 @@
-"""Database-independent Authentication Contract v1.1.0 freeze tests."""
+"""Database-independent Authentication Contract v1.2.0 freeze tests."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -274,8 +274,8 @@ def test_refresh_same_key_with_different_material_is_conflict():
 
 def test_openapi_freezes_contract_version_and_named_schemas():
     schema = create_app(load_settings({})).openapi()
-    assert AUTHENTICATION_CONTRACT_VERSION == "1.1.0"
-    assert schema["x-pos-authentication-contract-version"] == "1.1.0"
+    assert AUTHENTICATION_CONTRACT_VERSION == "1.2.0"
+    assert schema["x-pos-authentication-contract-version"] == "1.2.0"
     names = schema["components"]["schemas"]
     for name in (
         "RegistrationPolicyResponse",
@@ -325,6 +325,7 @@ def test_openapi_authentication_endpoint_and_status_inventory_cannot_drift():
         ("POST", "/api/v1/auth/email-verifications/resend"): {202, 400, 401, 410, 413, 415, 422, 429, 500, 503},
         ("PATCH", "/api/v1/auth/email-verifications/email"): {202, 400, 401, 410, 413, 415, 422, 429, 500, 503},
         ("POST", "/api/v1/auth/sessions"): {200, 400, 401, 403, 413, 415, 422, 429, 500, 503},
+        ("POST", "/api/v1/auth/google/sessions"): {200, 400, 403, 404, 409, 413, 415, 422, 429, 500, 503},
         ("POST", "/api/v1/auth/sessions/refresh"): {200, 400, 401, 409, 413, 415, 422, 429, 500, 503},
         ("GET", "/api/v1/auth/session"): {200, 400, 401, 413, 415, 422, 429, 500, 503},
         ("DELETE", "/api/v1/auth/session"): {204, 400, 401, 413, 415, 422, 429, 500, 503},

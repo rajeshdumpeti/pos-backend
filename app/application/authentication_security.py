@@ -21,6 +21,7 @@ DEFAULT_POLICIES = {
     "verification_resend": AbusePolicy(30, 5, 600),
     "change_email": AbusePolicy(20, 5, 900),
     "sign_in": AbusePolicy(60, 10, 900),
+    "google_sign_in": AbusePolicy(60, 0, 900),
     "password_reset_request": AbusePolicy(20, 3, 900),
     "password_reset_confirm": AbusePolicy(30, 5, 900),
     "refresh": AbusePolicy(120, 30, 60),

@@ -157,12 +157,14 @@ def create_profile_router(
         PREFIX + "/deletion",
         operation_id="delete_account",
         status_code=status.HTTP_204_NO_CONTENT,
-        responses=_password_errors(),
+        responses=_password_errors(400),
         summary="Delete the account and everything in it",
         description=(
             "Final, at once and in one step: account, sessions and every record go. "
             "There is no way back. One short email confirms it, and then the address "
-            "is removed as well."
+            "is removed as well. Confirmed with the password, or with a fresh ID token of "
+            "the connected Google account (400 google_credential_invalid, 403 "
+            "google_account_mismatch)."
         ),
     )
     def delete_account(
@@ -171,9 +173,17 @@ def create_profile_router(
         asking: Asking,
         profiles: Service,
     ) -> Response:
-        profiles.delete_account(
-            asking, payload.password.get_secret_value(), get_request_id(request)
-        )
+        if payload.google_id_token is not None:
+            profiles.delete_account_with_google(
+                asking,
+                payload.google_id_token.get_secret_value(),
+                get_request_id(request),
+            )
+        else:
+            assert payload.password is not None  # the schema wants exactly one
+            profiles.delete_account(
+                asking, payload.password.get_secret_value(), get_request_id(request)
+            )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router

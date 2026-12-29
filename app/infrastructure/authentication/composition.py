@@ -31,6 +31,36 @@ class AuthenticationComposition:
     engine: Engine
 
 
+def registration_policy(settings: Settings) -> RegistrationPolicy:
+    """The one policy for every way to create an account."""
+    return RegistrationPolicy(
+        code_lifetime=timedelta(
+            seconds=settings.verification_code_lifetime_seconds
+        ),
+        flow_lifetime=timedelta(
+            seconds=settings.verification_flow_lifetime_seconds
+        ),
+        resend_cooldown=timedelta(
+            seconds=settings.verification_resend_cooldown_seconds
+        ),
+        maximum_attempts=settings.verification_max_attempts,
+        legal_consent_required=(
+            settings.auth_legal_consent_mode
+            is AuthenticationLegalConsentMode.REQUIRED
+        ),
+        legal_policy_status=(
+            LegalPolicyStatus.ACTIVE
+            if settings.auth_legal_consent_mode
+            is AuthenticationLegalConsentMode.REQUIRED
+            else LegalPolicyStatus.DEFERRED_NONPRODUCTION
+        ),
+        terms_version=settings.current_terms_version,
+        terms_url=settings.current_terms_url,
+        privacy_version=settings.current_privacy_version,
+        privacy_url=settings.current_privacy_url,
+    )
+
+
 def compose_email_registration(
     settings: Settings,
 ) -> AuthenticationComposition | None:
@@ -82,31 +112,6 @@ def compose_email_registration(
             key_version=settings.auth_outbox_encryption_key_version,
         ),
         SafeAuthenticationEventLogger(),
-        RegistrationPolicy(
-            code_lifetime=timedelta(
-                seconds=settings.verification_code_lifetime_seconds
-            ),
-            flow_lifetime=timedelta(
-                seconds=settings.verification_flow_lifetime_seconds
-            ),
-            resend_cooldown=timedelta(
-                seconds=settings.verification_resend_cooldown_seconds
-            ),
-            maximum_attempts=settings.verification_max_attempts,
-            legal_consent_required=(
-                settings.auth_legal_consent_mode
-                is AuthenticationLegalConsentMode.REQUIRED
-            ),
-            legal_policy_status=(
-                LegalPolicyStatus.ACTIVE
-                if settings.auth_legal_consent_mode
-                is AuthenticationLegalConsentMode.REQUIRED
-                else LegalPolicyStatus.DEFERRED_NONPRODUCTION
-            ),
-            terms_version=settings.current_terms_version,
-            terms_url=settings.current_terms_url,
-            privacy_version=settings.current_privacy_version,
-            privacy_url=settings.current_privacy_url,
-        ),
+        registration_policy(settings),
     )
     return AuthenticationComposition(service=service, engine=engine)

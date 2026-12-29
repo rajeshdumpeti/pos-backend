@@ -2,6 +2,7 @@
 
 from pydantic import ConfigDict, Field, SecretStr, model_validator
 
+from app.api.google_sign_in_schemas import GOOGLE_ID_TOKEN
 from app.api.planning_schemas import ClosedSchema
 from app.api.schemas import ErrorResponse
 from app.domain.profile import (
@@ -26,6 +27,10 @@ class ProfileResponse(ClosedSchema):
     weight_unit: ShownWeight | None = Field(
         description="How weights are shown. Null until units were chosen at sign-up."
     )
+    has_password: bool = Field(
+        description="False for people who joined with Google: they confirm with Google."
+    )
+    google_connected: bool
 
     @classmethod
     def build(cls, profile: Profile) -> "ProfileResponse":
@@ -33,6 +38,8 @@ class ProfileResponse(ClosedSchema):
             display_name=profile.display_name,
             email=profile.email,
             weight_unit=profile.weight_unit,
+            has_password=profile.has_password,
+            google_connected=profile.google_connected,
         )
 
 
@@ -91,11 +98,25 @@ class ChangeAccountPasswordRequest(PasswordInput):
 
 
 class DeleteAccountRequest(PasswordInput):
-    password: SecretStr = Field(
+    """Exactly one of the two."""
+
+    password: SecretStr | None = Field(
+        default=None,
         min_length=1,
         max_length=PASSWORD_MAX_CHARACTERS,
         json_schema_extra=_WRITE_ONLY,
     )
+    google_id_token: SecretStr | None = Field(
+        default=None,
+        description="A fresh ID token of the connected Google account.",
+        **GOOGLE_ID_TOKEN,
+    )
+
+    @model_validator(mode="after")
+    def one_confirmation(self) -> "DeleteAccountRequest":
+        if (self.password is None) == (self.google_id_token is None):
+            raise ValueError("Send the password or the Google ID token")
+        return self
 
 
 class PasswordRefusedResponse(ErrorResponse):

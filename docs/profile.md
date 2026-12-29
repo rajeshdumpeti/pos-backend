@@ -29,6 +29,8 @@ Logging out on every phone already exists: `DELETE /api/v1/auth/sessions`.
   deleting count together. Tries are forgotten after fifteen minutes or after a right password.
 - A wrong password is **403** `password_incorrect` with `tries_left`, never 401: the session is fine.
   Too many tries is 429 `password_tries_exceeded` with `Retry-After`.
+- People who joined with Google have no password. A fresh proof of the connected Google account
+  confirms the deletion instead (`docs/google-sign-in.md`).
 - Deleting is one transaction: everything or nothing. There is no waiting time and no way back.
 
 ## What deleting removes

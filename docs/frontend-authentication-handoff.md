@@ -1,14 +1,14 @@
 # Backend to frontend authentication handoff
 
 This is the authoritative frontend contract for **Authentication Contract
-v1.1.0**. Earlier milestone handoffs are historical evidence; when they differ,
+v1.2.0**. Earlier milestone handoffs are historical evidence; when they differ,
 this document and generated OpenAPI govern. The backend baseline must be pinned
 by the integration change to the reviewed commit containing Milestone 07-09.
 Until that commit exists, use branch `feat/backend-auth-contract-freeze` and do
 not invent a hash.
 
-The MVP supports email/password only. Google, Apple, account linking,
-biometrics, MFA, and passkeys are deferred. The API base path is
+Version 1.2.0 adds Google sign-in behind a switch, see [google-sign-in.md](google-sign-in.md);
+nothing of 1.1.0 changed. Apple, biometrics, MFA, and passkeys are deferred. The API base path is
 `/api/v1/auth`; deployment supplies the HTTPS origin. Backend responses include
 `X-Request-ID`, and all authentication responses use `Cache-Control: no-store`
 and `Pragma: no-cache`.
@@ -333,7 +333,7 @@ Manual verification requires the reviewed backend commit, disposable accounts,
 safe HTTP-client history/logging, the guarded PostgreSQL/Redis configurations in
 [security hardening](authentication-security-hardening.md), and later a verified
 sender plus approved HTTPS universal/app-link destination. Verify policy fetch,
-registration, continuation through confirm/resend/change, seven-day session,
+registration, continuation through confirm/resend/change, 30-day sliding session (90-day cap),
 single-flight refresh cases, both logout endpoints, reset cleanup, cache headers,
 request IDs, and secret-free diagnostics. Do not paste credentials or complete
 reset links into evidence.

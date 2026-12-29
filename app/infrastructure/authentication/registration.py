@@ -416,6 +416,9 @@ def _parse_datetime(value: str):
 
 _SAFE_DIAGNOSTIC_LABELS = frozenset({
     'account_deletion',
+    'google_sign_in',
+    'google_sign_up_required',
+    'google_password_required',
     'password_change',
     'AccessTokenExpiredError',
     'AccessTokenInvalidError',

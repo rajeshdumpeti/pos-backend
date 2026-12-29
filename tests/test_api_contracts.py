@@ -226,6 +226,7 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "change_review_week",
         "change_review_day",
         "leave_out_review_observation",
+        "create_google_session",
         "get_profile",
         "change_profile",
         "get_account_deletion_summary",

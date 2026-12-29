@@ -3,8 +3,8 @@
 Email/password only. This document is the canonical threat model and security
 policy for 07-08, supplementing [registration](email-registration-verification.md),
 [sessions](email-sign-in-session-lifecycle.md), and
-[recovery/email](password-recovery-and-email-delivery.md). Google, Apple and
-biometrics are deferred to a later MVP. 07-09 remains the final authentication
+[recovery/email](password-recovery-and-email-delivery.md). Google came
+later ([google-sign-in](google-sign-in.md)); Apple and biometrics are deferred. 07-09 remains the final authentication
 contract and release-handoff milestone. Its authoritative result is the
 [Authentication Contract v1.0.0 handoff](frontend-authentication-handoff.md).
 
@@ -20,7 +20,7 @@ checkout. This document does not reconstruct missing approved documents.
 Unchanged frozen limits: six-digit verification code, 600-second code lifetime,
 five challenge attempts, 60-second resend cooldown, 1,800-second flow lifetime;
 15–1,024 Unicode-character passwords; HS256 access JWTs for exactly 600 seconds
-with zero clock skew; seven-day absolute refresh lifetime; 300-second exact refresh
+with zero clock skew; refresh sessions of 30 days, extended with use and 90 days at most (AUTH-M1); 300-second exact refresh
 retry receipt with the same idempotency key. Reusing a rotated token with a
 different key, or outside that retry window, revokes its family. The permitted
 same-key retry is not a second rotation.
@@ -48,6 +48,7 @@ budget; recovery and expiry bound individual cooldowns, not a sustained attack.
 | `VERIFICATION_RESEND` | 30 | 5 | 600 |
 | `CHANGE_EMAIL` | 20 | 5 | 900 |
 | `SIGN_IN` | 60 | 10 | 900 |
+| `GOOGLE_SIGN_IN` | 60 | 0 (source only) | 900 |
 | `PASSWORD_RESET_REQUEST` | 20 | 3 | 900 |
 | `PASSWORD_RESET_CONFIRM` | 30 | 5 | 900 |
 | `REFRESH` | 120 | 30 | 60 |

@@ -220,6 +220,31 @@ class SqlAlchemyUserAccountRepository:
         return result.rowcount == 1
 
 
+    def delete_unconfirmed(self, account_id: AccountId) -> None:
+        # Codes that were already sent must not reach anybody any more, so waiting emails go first.
+        statements = (
+            delete(AuthenticationEmailOutboxModel).where(
+                AuthenticationEmailOutboxModel.user_account_id == account_id
+            ),
+            delete(UserAccountModel).where(
+                UserAccountModel.id == account_id,
+                UserAccountModel.status == AccountStatus.PENDING_VERIFICATION.value,
+            ),
+        )
+        try:
+            for statement in statements:
+                self._session.execute(
+                    statement, execution_options={"synchronize_session": False}
+                )
+        except SQLAlchemyError as error:
+            raise_safe_database_error(
+                AuthenticationPersistenceUnavailableError,
+                "Authentication persistence operation failed",
+                error,
+            )
+        self._session.expunge_all()
+
+
 class SqlAlchemyEmailIdentityRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -337,6 +362,42 @@ class SqlAlchemyExternalProviderIdentityRepository:
             ),
         )
         return None if model is None else _provider_record(model)
+
+    def get_for_account(
+        self, provider: AuthenticationProvider, account_id: AccountId
+    ) -> ExternalProviderIdentityRecord | None:
+        model = _execute_one(
+            self._session,
+            select(ExternalProviderIdentityModel)
+            .where(
+                ExternalProviderIdentityModel.provider == provider.value,
+                ExternalProviderIdentityModel.user_account_id == account_id,
+            )
+            .order_by(ExternalProviderIdentityModel.created_at)
+            .limit(1),
+        )
+        return None if model is None else _provider_record(model)
+
+    def mark_used(
+        self, identity_id: UUID, email_snapshot: str, used_at: datetime
+    ) -> None:
+        try:
+            self._session.execute(
+                update(ExternalProviderIdentityModel)
+                .where(ExternalProviderIdentityModel.id == identity_id)
+                .values(
+                    email_snapshot=email_snapshot,
+                    email_verified=True,
+                    last_authenticated_at=used_at,
+                    updated_at=used_at,
+                )
+            )
+        except SQLAlchemyError as error:
+            raise_safe_database_error(
+                AuthenticationPersistenceUnavailableError,
+                "Authentication persistence operation failed",
+                error,
+            )
 
 
 class SqlAlchemyEmailVerificationChallengeRepository:

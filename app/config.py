@@ -171,6 +171,8 @@ class Settings(DatabaseSettings):
     focus_enabled: bool = False
     review_enabled: bool = False
     profile_enabled: bool = False
+    google_sign_in_enabled: bool = False
+    google_client_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_configuration(self) -> Self:
@@ -191,6 +193,7 @@ class Settings(DatabaseSettings):
         _validate_cors_origins(self.cors_origins, self.app_env)
         _validate_authentication_settings(self)
         _validate_security_settings(self)
+        _validate_google_settings(self)
         return self
 
 
@@ -666,6 +669,12 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         focus_enabled=_parse_bool(source, "FOCUS_ENABLED", False),
         review_enabled=_parse_bool(source, "REVIEW_ENABLED", False),
         profile_enabled=_parse_bool(source, "PROFILE_ENABLED", False),
+        google_sign_in_enabled=_parse_bool(source, "GOOGLE_SIGN_IN_ENABLED", False),
+        google_client_ids=tuple(
+            value.strip()
+            for value in source.get("GOOGLE_CLIENT_IDS", "").split(",")
+            if value.strip()
+        ),
     )
 
 
@@ -717,6 +726,21 @@ def _parse_legal_consent_mode(
         raise ConfigurationError(
             "AUTH_LEGAL_CONSENT_MODE must be required or deferred_nonproduction"
         ) from None
+
+
+_GOOGLE_CLIENT_ID = re.compile(r"[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com")
+
+
+def _validate_google_settings(settings: Settings) -> None:
+    if any(
+        not _GOOGLE_CLIENT_ID.fullmatch(value) for value in settings.google_client_ids
+    ):
+        # Not echoed: somebody may have pasted a client secret here by mistake.
+        raise ConfigurationError(
+            "GOOGLE_CLIENT_IDS must be a comma-separated list of Google client IDs"
+        )
+    if settings.google_sign_in_enabled and not settings.google_client_ids:
+        raise ConfigurationError("GOOGLE_SIGN_IN_ENABLED requires GOOGLE_CLIENT_IDS")
 
 
 def _validate_security_settings(settings: Settings) -> None:
