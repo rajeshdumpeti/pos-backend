@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 from app.domain.planning import PlanValidationError, timezone_info, utc
 from app.domain.workouts import (
+    AMOUNT_LIMITS,
     CHOICE_WINDOW_DAYS,
     MAX_BACKDATE_DAYS,
     MAX_LOAD_GRAMS,
@@ -546,7 +547,7 @@ class WorkoutService:
         request_id: str,
     ) -> WorkoutOverview:
         key = exercise_key(key)
-        whole(target_amount, 1, 3_600)
+        whole(target_amount, 1, max(AMOUNT_LIMITS.values()))
         if load_grams is not None:
             whole(load_grams, 0, MAX_LOAD_GRAMS)
         today = self._today(timezone)
