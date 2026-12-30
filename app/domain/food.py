@@ -22,6 +22,9 @@ MAX_SAVED_MEALS = 60
 MAX_MEAL_ITEMS = 30
 MAX_FAVORITES = 200
 MAX_QUANTITY_MILLI = 1_000_000
+MAX_PRODUCTS = 25
+MAX_SEARCH_WORDS = 6
+MIN_SEARCH_LETTERS = 3
 MAX_UNIT_MILLIGRAMS = 5_000_000
 MAX_ENERGY_CALORIES = 10_000_000
 MAX_NUTRIENT_MILLIGRAMS = 2_000_000
@@ -101,6 +104,23 @@ class Avoided(StrEnum):
     DAIRY = "dairy"
     NUTS = "nuts"
     GLUTEN = "gluten"
+
+
+def search_words(value: str) -> tuple[str, ...]:
+    """The words to look for: small letters, no accents, no apostrophes, and "bars" is "bar"."""
+    found = re.findall(r"[a-z0-9]+", plain_letters(value))
+    return tuple(
+        word[:-1] if len(word) > 3 and word.endswith("s") and word[-2] != "s" else word
+        for word in found[:MAX_SEARCH_WORDS]
+    )
+
+
+def plain_letters(value: str) -> str:
+    """Written the same way in the list and in a search."""
+    text = unicodedata.normalize("NFKD", value.lower())
+    return "".join(
+        char for char in text if not unicodedata.combining(char) and char not in "'’`"
+    )
 
 
 def whole(value: object, low: int, high: int) -> int:
@@ -225,6 +245,24 @@ class FoodSettings:
         ):
             raise FoodValidationError("Invalid settings")
         return self
+
+
+@dataclass(frozen=True, slots=True)
+class FoodProduct:
+    """A packaged food from the public USDA list. The same for everybody, owned by nobody."""
+
+    gtin: str
+    name: str
+    picture: str
+    unit_name: str
+    unit_name_many: str
+    unit_milligrams: int | None
+    nutrients: Nutrients
+    label_year: int
+
+    @property
+    def reference(self) -> str:
+        return f"usda:gtin-{self.gtin}"
 
 
 @dataclass(frozen=True, slots=True)

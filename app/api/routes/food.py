@@ -10,6 +10,8 @@ from app.api.errors import documented_errors
 from app.api.food_schemas import (
     FoodDaysQuery,
     FoodEntriesResponse,
+    FoodProductSearch,
+    FoodProductsResponse,
     FoodResponse,
     FoodSettingsSchema,
     FoodTimezoneQuery,
@@ -93,6 +95,24 @@ def create_food_router(
     def delete_all(request: Request, state: State, food: Service) -> Response:
         food.delete_all(state.user_account_id, get_request_id(request))
         return Response(status_code=204)
+
+    @router.post(
+        PREFIX + "/products/search",
+        operation_id="search_food_products",
+        response_model=FoodProductsResponse,
+        responses=READ,
+        summary="Search packaged foods by name and brand",
+        description=(
+            "At most 25, for words of 3 letters or more. A POST, so the words never "
+            "land in an address or an access log. Nothing is stored."
+        ),
+    )
+    def search_products(
+        payload: FoodProductSearch, request: Request, _state: State, food: Service
+    ) -> FoodProductsResponse:
+        return FoodProductsResponse.build(
+            food.products(payload.text, get_request_id(request))
+        )
 
     @router.get(
         PREFIX + "/entries",

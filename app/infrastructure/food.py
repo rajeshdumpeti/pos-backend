@@ -7,7 +7,7 @@ import logging
 from typing import Never
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -15,7 +15,9 @@ from sqlalchemy.orm import Session
 from app.application.food import FoodService
 from app.domain.food import (
     Avoided,
+    MAX_PRODUCTS,
     FoodEntry,
+    FoodProduct,
     FoodSettings,
     FoodSource,
     FoodUnavailableError,
@@ -35,6 +37,7 @@ from app.infrastructure.database_diagnostics import (
 from app.infrastructure.food_models import (
     NUTRIENTS,
     FoodEntryModel,
+    FoodProductModel,
     FoodSettingsModel,
     OwnFoodModel,
     SavedMealModel,
@@ -312,6 +315,42 @@ class SqlAlchemyFoodRepository:
 
     def delete_meal(self, account_id: UUID, meal_id: UUID) -> None:
         self._delete(SavedMealModel, account_id, SavedMealModel.id == meal_id)
+
+    # ------------------------------------------------------------------ packaged foods
+
+    def products(self, words: tuple[str, ...]) -> list[FoodProduct]:
+        # Only letters and digits reach this point, so nobody can write search syntax.
+        query = func.to_tsquery("simple", " & ".join(f"{word}:*" for word in words))
+        model = FoodProductModel
+        # "kind bar" is a Kind bar first, and Kinder after that. The last word may still be
+        # half typed, so it only has to begin like this.
+        whole = func.to_tsquery(
+            "simple",
+            " & ".join(
+                [f"({word} | {word}s)" for word in words[:-1]] + [f"{words[-1]}:*"]
+            ),
+        )
+        starts = case((model.search_text.startswith(words[0]), 0), else_=1)
+        exact = case((model.search_vector.op("@@")(whole), 0), else_=1)
+        rows = self._session.scalars(
+            select(model)
+            .where(model.search_vector.op("@@")(query))
+            .order_by(exact, starts, func.length(model.name), model.name, model.gtin)
+            .limit(MAX_PRODUCTS)
+        )
+        return [
+            FoodProduct(
+                row.gtin,
+                row.name,
+                row.picture_code,
+                row.unit_name,
+                row.unit_name_many,
+                row.unit_milligrams,
+                _nutrients(row),
+                row.label_year,
+            )
+            for row in rows
+        ]
 
 
 class SqlAlchemyFoodUnitOfWork(SqlAlchemyOnboardingUnitOfWork):

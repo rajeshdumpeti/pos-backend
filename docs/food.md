@@ -38,6 +38,29 @@ What somebody ate, with calories, protein, carbs, fat and fiber. Approved by the
 | `PUT /api/v1/food/settings`             | Goals, hide calories, what is not eaten, favorites  |
 | `PUT, DELETE /api/v1/food/own-foods/{id}` | A food with the person's own numbers              |
 | `PUT, DELETE /api/v1/food/meals/{id}`   | A saved meal                                        |
+| `POST /api/v1/food/products/search`     | Packaged foods by name and brand, at most 25        |
+
+## Packaged foods
+
+`food_products` (`0020_food_products`) holds public data that belongs to nobody: about 380,000 US
+products from USDA Branded Foods. It is empty after the migration. Fill it once, and again when a
+newer file is wanted:
+
+```bash
+# Branded Foods, CSV, from https://fdc.nal.usda.gov/download-datasets (about 450 MB, public)
+dotenv -f .env run -- python -m scripts.import_food_products <file.zip>
+```
+
+The import needs about 1 GB of memory and one or two minutes, so run it from a computer and not on a
+small server. It is one transaction: the old list stays until the new one is complete, and a file
+with too few foods is refused. Nothing breaks while the table is empty, the search is just empty.
+
+- One line for each name and brand, with the newest label. Labels that cannot be right are left
+  out: no energy, protein, carbs or fat, or an energy that does not fit them.
+- Missing fiber stays unknown. A drink has no weight, only its volume, so it is counted in units
+  ("1 can", "1 serving of 355 ml").
+- `label_year` is shown, because a label can be older than the pack in the shop.
+- The search is a POST, so what somebody eats never lands in an address or an access log.
 
 ## Data and privacy
 
@@ -48,7 +71,7 @@ food, goals and what is not eaten before anyone else uses Food.
 
 ## Not built yet
 
-Packaged brands (search on the server), Food in Review and in the summary before deleting an account.
+Food in Review and in the summary before deleting an account.
 
 ## Reverting
 

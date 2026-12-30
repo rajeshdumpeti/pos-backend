@@ -46,6 +46,7 @@ from tests.postgresql_support import (
     bind_alembic_to_test_database,
     upgrade_test_database,
 )
+from scripts.import_food_products import save as save_products
 from tests.test_onboarding_postgresql import _active_account
 
 TEST_URL = os.environ.get("POS_TEST_DATABASE_URL")
@@ -262,3 +263,42 @@ def test_migration_matches_the_model_and_can_be_reverted(engine):
         command.upgrade(Config("alembic.ini"), "head")
     assert before - left >= {model.__tablename__ for model in MODELS}
     assert differences() == []
+
+
+def test_packaged_foods_are_replaced_all_at_once_and_found_by_brand(engine, food):
+    def product(gtin, name, search, fiber=1_000):
+        numbers = (210_000, 20_000, 20_000, 7_800, fiber)
+        return (gtin, name, search, "bar", "bar", "bars", 60_000, *numbers, 2023)
+
+    def fill(*rows):
+        with engine.connect() as connection:
+            driver = connection.connection.driver_connection
+            save_products(driver, list(rows))
+            driver.commit()
+
+    fill(product("9", "Old", "old bar"))
+    fill(
+        product("1", "Bar for a Quest (Other)", "other bar for a quest"),
+        product(
+            "2", "Protein Bar, Rocky Road (Quest)", "quest protein bar, rocky road"
+        ),
+        product("3", "S'mores (Reese's)", "reeses smores", None),
+        product("4", "Bar (Kinder)", "kinder bar"),
+        product("5", "Fruit and Nut Bars (Kind)", "kind fruit and nut bars"),
+    )
+    names = lambda text: [one.name for one in food.products(text, RID)]  # noqa: E731
+    assert names("quest BARS") == [
+        "Protein Bar, Rocky Road (Quest)",
+        "Bar for a Quest (Other)",
+    ]
+    assert set(names("que")) == set(names("quest"))
+    [smores] = food.products("Reese's", RID)
+    assert smores.nutrients.fiber_milligrams is None
+    assert names("kind bar") == ["Fruit and Nut Bars (Kind)", "Bar (Kinder)"]
+    assert names("old") == []
+    assert names("quest | old:* & !bar") == []
+
+    # A broken row changes nothing.
+    with pytest.raises(Exception):  # noqa: B017
+        fill(product("x", "Broken", "broken"))
+    assert len(names("quest")) == 2

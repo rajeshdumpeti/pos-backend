@@ -13,7 +13,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, TSVECTOR, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.relational import RelationalBase
@@ -188,3 +188,31 @@ class SavedMealModel(RelationalBase):
     items: Mapped[list] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = _instant()
     updated_at: Mapped[datetime] = _instant()
+
+
+class FoodProductModel(RelationalBase):
+    """Packaged foods from USDA. Public data, filled by scripts/import_food_products.py."""
+
+    __tablename__ = "food_products"
+    __table_args__ = (
+        CheckConstraint("gtin ~ '^[0-9]{1,14}$'", info={"purpose": "gtin_digits"}),
+        CheckConstraint("length(btrim(name)) > 0", info={"purpose": "name_filled"}),
+        *_nutrient_checks(),
+        Index(None, "search_vector", postgresql_using="gin"),
+    )
+
+    gtin: Mapped[str] = mapped_column(String(14), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    # Small letters, the brand first, so a search for a brand finds its foods first.
+    search_text: Mapped[str] = mapped_column(String(160), nullable=False)
+    search_vector: Mapped[str] = mapped_column(TSVECTOR, nullable=False)
+    picture_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    unit_name: Mapped[str] = mapped_column(String(24), nullable=False)
+    unit_name_many: Mapped[str] = mapped_column(String(24), nullable=False)
+    unit_milligrams: Mapped[int | None] = mapped_column(Integer)
+    energy_calories: Mapped[int | None] = mapped_column(Integer)
+    protein_milligrams: Mapped[int | None] = mapped_column(Integer)
+    carbs_milligrams: Mapped[int | None] = mapped_column(Integer)
+    fat_milligrams: Mapped[int | None] = mapped_column(Integer)
+    fiber_milligrams: Mapped[int | None] = mapped_column(Integer)
+    label_year: Mapped[int] = mapped_column(SmallInteger, nullable=False)

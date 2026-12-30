@@ -304,5 +304,6 @@ def test_migration_matches_the_model_and_can_be_reverted(engine):  # noqa: F811
         "food_entries",
         "food_own_foods",
         "food_saved_meals",
+        "food_products",
     }
     assert differences() == []

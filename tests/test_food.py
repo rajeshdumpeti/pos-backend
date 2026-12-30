@@ -53,6 +53,7 @@ class Store:
     def __init__(self):
         self.settings, self.entries, self.own, self.meals = {}, {}, {}, {}
         self.fail_commit = False
+        self.products, self.asked = [], []
 
 
 class Unit:
@@ -84,6 +85,10 @@ class Repository:
 
     def lock_account(self, account):
         pass
+
+    def products(self, words):
+        self.store.asked.append(words)
+        return self.store.products
 
     def settings(self, account):
         return self.store.settings.get(account)

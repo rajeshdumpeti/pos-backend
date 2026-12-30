@@ -26,6 +26,7 @@ from app.domain.food import (
     EntryChange,
     FoodEntry,
     FoodOverview,
+    FoodProduct,
     FoodSettings,
     FoodSource,
     Meal,
@@ -65,6 +66,46 @@ class FoodNutrients(ClosedSchema):
 
     def to_domain(self) -> Nutrients:
         return Nutrients(**self.model_dump())
+
+
+class FoodProductSearch(ClosedSchema):
+    text: str = Field(min_length=1, max_length=60, strict=True)
+
+
+class FoodProductSchema(ClosedSchema):
+    """One packaged food. The numbers are for one unit and come from an older or newer label."""
+
+    food_reference: Reference
+    name: Name
+    picture: str = Field(pattern=r"^[a-z]{2,16}$", strict=True)
+    unit_name: Unit
+    unit_name_many: Unit
+    unit_milligrams: UnitWeight | None
+    nutrients: FoodNutrients
+    label_year: int = Field(ge=2000, le=2100, strict=True)
+
+
+class FoodProductsResponse(ClosedSchema):
+    contract_version: Literal["1.0"] = "1.0"
+    products: list[FoodProductSchema]
+
+    @classmethod
+    def build(cls, products: tuple[FoodProduct, ...]) -> "FoodProductsResponse":
+        return cls(
+            products=[
+                FoodProductSchema(
+                    food_reference=one.reference,
+                    name=one.name,
+                    picture=one.picture,
+                    unit_name=one.unit_name,
+                    unit_name_many=one.unit_name_many,
+                    unit_milligrams=one.unit_milligrams,
+                    nutrients=FoodNutrients.model_validate(one.nutrients),
+                    label_year=one.label_year,
+                )
+                for one in products
+            ]
+        )
 
 
 class FoodPortion(ClosedSchema):

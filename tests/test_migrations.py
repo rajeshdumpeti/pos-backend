@@ -102,6 +102,7 @@ def test_declarative_base_uses_canonical_authentication_metadata():
         "food_entries",
         "food_own_foods",
         "food_saved_meals",
+        "food_products",
         "workout_plans",
         "workout_plan_schedules",
         "workout_plan_sessions",
@@ -176,7 +177,7 @@ def test_alembic_configuration_and_single_baseline_head_load():
     script = ScriptDirectory.from_config(config)
 
     assert Path(script.dir).resolve() == (ROOT / "migrations").resolve()
-    assert script.get_heads() == ["0019_food"]
+    assert script.get_heads() == ["0020_food_products"]
     revision = script.get_revision("0001_migration_foundation")
     assert revision is not None
     assert revision.down_revision is None

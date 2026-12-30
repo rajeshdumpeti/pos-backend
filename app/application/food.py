@@ -18,6 +18,7 @@ from app.domain.food import (
     MAX_OWN_FOODS,
     MAX_RANGE_DAYS,
     MAX_SAVED_MEALS,
+    MIN_SEARCH_LETTERS,
     RECENT_DAYS,
     EntryChange,
     FoodConflictError,
@@ -26,10 +27,12 @@ from app.domain.food import (
     FoodLimitError,
     FoodNotFoundError,
     FoodOverview,
+    FoodProduct,
     FoodSettings,
     FoodValidationError,
     OwnFood,
     SavedMeal,
+    search_words,
 )
 from app.domain.planning import PlanValidationError, timezone_info, utc
 
@@ -59,6 +62,7 @@ class FoodRepository(Protocol):
     def saved_meals(self, account_id: UUID) -> list[SavedMeal]: ...
     def save_meal(self, account_id: UUID, meal: SavedMeal, now: datetime) -> bool: ...
     def delete_meal(self, account_id: UUID, meal_id: UUID) -> None: ...
+    def products(self, words: tuple[str, ...]) -> list[FoodProduct]: ...
 
 
 class FoodUnitOfWork(Protocol):
@@ -128,6 +132,14 @@ class FoodService:
             raise FoodValidationError("Invalid days")
         with self._unit_of_work(request_id) as work:
             return tuple(work.food.entries(account_id, start, end))
+
+    def products(self, text: str, request_id: str) -> tuple[FoodProduct, ...]:
+        """Packaged foods. The words are used once and never stored or logged."""
+        words = search_words(text)
+        if not any(len(word) >= MIN_SEARCH_LETTERS for word in words):
+            return ()
+        with self._unit_of_work(request_id) as work:
+            return tuple(work.food.products(words))
 
     def save_settings(
         self, account_id: UUID, settings: FoodSettings, request_id: str

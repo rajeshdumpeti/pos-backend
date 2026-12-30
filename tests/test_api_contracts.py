@@ -209,6 +209,7 @@ def test_openapi_has_stable_unique_operations_and_contract_schemas():
         "set_water_day",
         "get_food",
         "delete_food",
+        "search_food_products",
         "list_food_entries",
         "save_food_entries",
         "delete_food_entry",
