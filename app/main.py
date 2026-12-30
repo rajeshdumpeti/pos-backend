@@ -48,6 +48,10 @@ from app.application.water import WaterService
 from app.infrastructure.water import compose_water
 from app.api.water_errors import register_water_errors
 from app.api.routes.water import create_water_router
+from app.application.food import FoodService
+from app.infrastructure.food import compose_food
+from app.api.food_errors import register_food_errors
+from app.api.routes.food import create_food_router
 from app.application.workouts import WorkoutService
 from app.infrastructure.workouts import compose_workouts
 from app.api.workout_errors import register_workout_errors
@@ -87,6 +91,7 @@ def create_app(
     notification_service: NotificationService | None = None,
     program_service: ProgramService | None = None,
     water_service: WaterService | None = None,
+    food_service: FoodService | None = None,
     workout_service: WorkoutService | None = None,
     focus_service: FocusService | None = None,
     review_service: ReviewService | None = None,
@@ -112,6 +117,7 @@ def create_app(
     register_exception_handlers(application)
     register_program_errors(application)
     register_water_errors(application)
+    register_food_errors(application)
     register_workout_errors(application)
     register_focus_errors(application)
     register_review_errors(application)
@@ -301,6 +307,17 @@ def create_app(
         )
     )
 
+    if food_service is None and onboarding_composition is not None:
+        food_service = compose_food(onboarding_composition.engine)
+    application.include_router(
+        create_food_router(
+            food_service,
+            onboarding_service,
+            email_session_service,
+            enabled=resolved_settings.food_enabled,
+        )
+    )
+
     if workout_service is None and onboarding_composition is not None:
         workout_service = compose_workouts(onboarding_composition.engine)
     application.include_router(
@@ -382,6 +399,7 @@ def create_app(
             schema["x-pos-inbox-contract-version"] = "1.0"
             schema["x-pos-programs-contract-version"] = "1.0"
             schema["x-pos-water-contract-version"] = "1.0"
+            schema["x-pos-food-contract-version"] = "1.0"
             schema["x-pos-workout-contract-version"] = "1.0"
             schema["x-pos-focus-contract-version"] = "1.0"
             schema["x-pos-review-contract-version"] = "1.0"
