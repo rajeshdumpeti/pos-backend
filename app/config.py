@@ -167,6 +167,7 @@ class Settings(DatabaseSettings):
     voice_entry_allowlist: frozenset[UUID] = frozenset()
     programs_enabled: bool = False
     water_enabled: bool = False
+    food_enabled: bool = False
     workout_enabled: bool = False
     focus_enabled: bool = False
     review_enabled: bool = False
@@ -665,6 +666,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         voice_entry_allowlist=_parse_voice_entry_allowlist(source),
         programs_enabled=_parse_bool(source, "PROGRAMS_ENABLED", False),
         water_enabled=_parse_bool(source, "WATER_ENABLED", False),
+        food_enabled=_parse_bool(source, "FOOD_ENABLED", False),
         workout_enabled=_parse_bool(source, "WORKOUT_ENABLED", False),
         focus_enabled=_parse_bool(source, "FOCUS_ENABLED", False),
         review_enabled=_parse_bool(source, "REVIEW_ENABLED", False),
