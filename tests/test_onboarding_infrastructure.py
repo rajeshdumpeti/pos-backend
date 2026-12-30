@@ -122,6 +122,8 @@ def test_non_object_jsonb_and_invalid_completion_reconstruct_as_safe_failure(cap
         "goals": [],
         "integration_preferences": {},
         "notification_preferences": {},
+        "about_you": {},
+        "finished_steps": [],
         "completed_at": None,
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC),
@@ -130,7 +132,7 @@ def test_non_object_jsonb_and_invalid_completion_reconstruct_as_safe_failure(cap
         {},
         {
             "goals": {},
-            "priority_life_areas": [],
+            "unit_system_confirmed": False,
             "completed_at": datetime.now(UTC),
         },
     ):
@@ -158,6 +160,8 @@ def test_authentication_reader_rejects_logically_invalid_completion():
         goals={},
         integration_preferences={},
         notification_preferences={},
+        about_you={},
+        finished_steps=[],
         completed_at=datetime.now(UTC),
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),

@@ -112,7 +112,7 @@ def test_virtual_state_and_deterministic_priority_normalization():
     state = service.get(account_id, "request")
     assert state.status == "not_started"
     assert state.version == 0
-    assert state.recommended_next_action == "select_priority_life_areas"
+    assert state.recommended_next_action == "confirm_unit_system"
     assert normalize_priorities(["focus", "health", "focus"]) == ("health", "focus")
 
 
@@ -218,6 +218,21 @@ def test_optional_data_does_not_make_state_ready():
         {"goals": {"daily_protein_grams": "1E+1000000"}},
         {"integration_preferences": {"unknown": "deferred"}},
         {"notification_preferences": {"water": "granted"}},
+        {"about_you": []},
+        {"about_you": {"unknown": 1}},
+        {"about_you": {"height_mm": 999}},
+        {"about_you": {"weight_grams": 70_000.5}},
+        {"about_you": {"wake_minute": 1440}},
+        {"about_you": {"birth_year": True}},
+        {"about_you": {"main_goal": "unknown"}},
+        {"about_you": {"activity_level": ["low"]}},
+        {"about_you": {"chosen_parts": "day"}},
+        {"about_you": {"chosen_parts": ["unknown"]}},
+        {"finished_steps": ["welcome"]},
+        {"finished_steps": ("welcome", "welcome")},
+        {"finished_steps": ("Not a name",)},
+        {"finished_steps": (3,)},
+        {"finished_steps": tuple(f"page_{n}" for n in range(41))},
     ],
 )
 def test_corrupt_persisted_state_is_rejected_without_value_disclosure(change):
@@ -272,11 +287,9 @@ def test_corrupt_persisted_canonical_and_timestamp_state_is_rejected(change):
 @pytest.mark.parametrize(
     "change",
     [
-        {"priority_life_areas": ()},
         {"unit_system": None},
         {"unit_system_confirmed": False},
         {"currency": None},
-        {"currency_confirmed": False},
     ],
 )
 def test_completed_persisted_state_requires_every_completion_fact(change):
@@ -450,3 +463,91 @@ def test_idempotent_projection_repair_failure_is_safe_and_uncommitted():
         service.complete(account_id, completed.version, "repair-failure")
     assert states[account_id] == completed
     assert account.onboarding_required is True
+
+
+def test_everything_can_be_skipped_except_the_unit():
+    account_id, account, _, _, service = fixture_service()
+    state = service.update(
+        account_id, OnboardingUpdate(0, {"finished_steps": ["welcome"]}), "request"
+    )
+    assert state.status == "in_progress" and not state.ready_to_complete
+    with pytest.raises(OnboardingIncompleteError):
+        service.complete(account_id, 1, "request")
+    service.update(
+        account_id,
+        OnboardingUpdate(1, {"unit_system": "imperial", "unit_system_confirmed": True}),
+        "request",
+    )
+    completed = service.complete(account_id, 2, "request")
+    assert completed.is_complete and account.onboarding_required is False
+    assert completed.priority_life_areas == () and completed.currency is None
+
+
+def test_pages_are_added_once_and_never_lost():
+    account_id, _, _, units, service = fixture_service()
+    service.update(
+        account_id, OnboardingUpdate(0, {"finished_steps": ["welcome", "use"]}), "r"
+    )
+    state = service.update(
+        account_id, OnboardingUpdate(1, {"finished_steps": ["today", "welcome"]}), "r"
+    )
+    assert state.finished_steps == ("welcome", "use", "today")
+    # The same tap sent twice, for example after a lost answer, changes nothing.
+    replay = service.update(
+        account_id, OnboardingUpdate(1, {"finished_steps": ["today"]}), "r"
+    )
+    assert replay == state and units[-1].commits == 0
+
+
+def test_answers_about_you_are_merged_changed_and_taken_away():
+    account_id, _, _, _, service = fixture_service()
+    service.update(
+        account_id,
+        OnboardingUpdate(
+            0,
+            {
+                "about_you": {
+                    "height_mm": 1702,
+                    "weight_grams": 70_000,
+                    "chosen_parts": ["focus", "day", "focus"],
+                }
+            },
+        ),
+        "request",
+    )
+    state = service.update(
+        account_id,
+        OnboardingUpdate(
+            1, {"about_you": {"weight_grams": None, "main_goal": "stay_fit"}}
+        ),
+        "request",
+    )
+    assert state.about_you == {
+        "height_mm": 1702,
+        "chosen_parts": ["day", "focus"],
+        "main_goal": "stay_fit",
+    }
+    # Taking away what was never there is no change.
+    same = service.update(
+        account_id, OnboardingUpdate(1, {"about_you": {"weight_grams": None}}), "r"
+    )
+    assert same.version == state.version
+
+
+def test_answers_can_change_after_finishing():
+    account_id, _, _, _, service = fixture_service()
+    service.update(
+        account_id,
+        OnboardingUpdate(0, {"unit_system": "metric", "unit_system_confirmed": True}),
+        "request",
+    )
+    service.complete(account_id, 1, "request")
+    state = service.update(
+        account_id,
+        OnboardingUpdate(
+            2,
+            {"about_you": {"birth_year": 1990}, "finished_steps": ["apple_health"]},
+        ),
+        "request",
+    )
+    assert state.is_complete and state.about_you == {"birth_year": 1990}

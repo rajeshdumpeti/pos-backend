@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,11 +34,16 @@ class OnboardingStateModel(RelationalBase):
         ),
         CheckConstraint(
             "completed_at IS NULL OR ("
-            "jsonb_typeof(priority_life_areas) = 'array' AND "
-            "jsonb_array_length(priority_life_areas) > 0 AND "
-            "unit_system IS NOT NULL AND unit_system_confirmed = true AND "
-            "currency IS NOT NULL AND currency_confirmed = true)",
+            "unit_system IS NOT NULL AND unit_system_confirmed = true)",
             info={"purpose": "completed_state_has_required_facts"},
+        ),
+        CheckConstraint(
+            "jsonb_typeof(about_you) = 'object'",
+            info={"purpose": "about_you_is_object"},
+        ),
+        CheckConstraint(
+            "jsonb_typeof(finished_steps) = 'array'",
+            info={"purpose": "finished_steps_is_array"},
         ),
     )
     user_account_id: Mapped[UUID] = mapped_column(
@@ -60,6 +65,12 @@ class OnboardingStateModel(RelationalBase):
     notification_preferences: Mapped[dict[str, str]] = mapped_column(
         JSONB, nullable=False
     )
+    about_you: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    finished_steps: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
     completed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
@@ -73,7 +84,9 @@ class OnboardingStateModel(RelationalBase):
 
 def reconstruct_onboarding_state(model: OnboardingStateModel) -> OnboardingState:
     """Build and strictly validate the canonical domain value from one row."""
-    if not isinstance(model.priority_life_areas, list):
+    if not isinstance(model.priority_life_areas, list) or not isinstance(
+        model.finished_steps, list
+    ):
         from app.domain.onboarding import CorruptOnboardingStateError
 
         raise CorruptOnboardingStateError("Persisted onboarding state is invalid")
@@ -90,6 +103,8 @@ def reconstruct_onboarding_state(model: OnboardingStateModel) -> OnboardingState
             goals=model.goals,
             integration_preferences=model.integration_preferences,
             notification_preferences=model.notification_preferences,
+            about_you=model.about_you,
+            finished_steps=tuple(model.finished_steps),
             completed_at=model.completed_at,
             created_at=model.created_at,
             updated_at=model.updated_at,

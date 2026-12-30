@@ -244,3 +244,47 @@ def test_onboarding_response_models_reject_unexpected_internal_properties():
                 "unexpected": True,
             }
         )
+
+
+def test_about_you_and_finished_pages_over_the_api():
+    client = client_fixture()
+    headers = {"Authorization": "Bearer valid-token"}
+
+    def patch(version, **changes):
+        return client.patch(
+            "/api/v1/onboarding",
+            headers=headers,
+            json={"expected_version": version, **changes},
+        )
+
+    first = patch(
+        0,
+        about_you={"height_mm": 1702, "wake_minute": 420, "activity_level": "low"},
+        finished_steps=["welcome", "body"],
+    )
+    assert first.status_code == 200
+    assert first.json()["about_you"] == {
+        "chosen_parts": None,
+        "height_mm": 1702,
+        "weight_grams": None,
+        "birth_year": None,
+        "main_goal": None,
+        "activity_level": "low",
+        "wake_minute": 420,
+        "sleep_minute": None,
+    }
+    assert first.json()["finished_steps"] == ["welcome", "body"]
+    # null takes an answer away, a field that is not sent stays.
+    second = patch(1, about_you={"height_mm": None})
+    assert second.json()["about_you"]["height_mm"] is None
+    assert second.json()["about_you"]["wake_minute"] == 420
+    for wrong in (
+        {"about_you": {"height_mm": 170.5}},
+        {"about_you": {"weight_grams": 1}},
+        {"about_you": {"main_goal": "other"}},
+        {"about_you": {"name": "x"}},
+        {"finished_steps": []},
+        {"finished_steps": ["Not a name"]},
+        {"finished_steps": None, "about_you": None, "unit_system": "stones"},
+    ):
+        assert patch(2, **wrong).status_code == 422, wrong

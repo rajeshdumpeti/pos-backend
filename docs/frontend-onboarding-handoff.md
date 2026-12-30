@@ -18,9 +18,9 @@ unverified users to Verification, verified incomplete users to Onboarding, and
 verified completed users to Today. The approved transition is Onboarding → Today
 only after the completion response says `completed`.
 
-Screen 1 is pre-auth presentation. Screen 4 priority selection cannot be
-skipped. Screens 2, 3, and 9 are presentation only and are not backend
-milestones. Never use carousel or screen numbers as authoritative progress.
+Every page can be skipped. Completion needs only a confirmed unit system. Pages are
+saved by name in `finished_steps`; the app opens the first page of its own order that
+is not in the list. Never use page numbers as progress.
 
 ## TypeScript-style contract
 
@@ -56,6 +56,19 @@ interface PatchOnboarding {
   goals?: Goals;
   integration_preferences?: Partial<Record<IntegrationId, IntegrationIntent>>;
   notification_preferences?: Partial<Record<NotificationId, NotificationValue>>;
+  about_you?: AboutYou;                       // only sent fields change, null removes
+  finished_steps?: string[];                  // page names, added to the saved ones
+}
+
+interface AboutYou {
+  chosen_parts?: ('day' | 'workout' | 'water' | 'focus' | 'goals' | 'food')[] | null;
+  height_mm?: number | null;                  // 1000..2500
+  weight_grams?: number | null;               // 25000..350000
+  birth_year?: number | null;                 // 1900..2100
+  main_goal?: 'lose_weight' | 'build_muscle' | 'stay_fit' | 'get_more_done' | null;
+  activity_level?: 'low' | 'medium' | 'high' | null;
+  wake_minute?: number | null;                // 0..1439, on the phone's clock
+  sleep_minute?: number | null;               // 0..1439
 }
 
 interface CompleteOnboarding { expected_version: number }
@@ -78,6 +91,8 @@ interface OnboardingResource {
   };
   recommended_next_action: 'select_priority_life_areas' | 'confirm_unit_system' |
     'confirm_currency' | 'complete_onboarding' | 'onboarding_completed';
+  about_you: AboutYou;                        // every field is there, null when not answered
+  finished_steps: string[];
   completed_at: string | null;
   configuration: {
     priority_life_areas: Priority[];
@@ -103,10 +118,9 @@ medical or financial-advice limits.
 
 ## Required, optional, and status behavior
 
-The only completion requirements are at least one priority, explicit unit
-confirmation, and explicit currency confirmation. A locale suggestion is not a
-confirmation. Goals, routine, integrations, and notifications can all be
-skipped. Priority duplicates are removed in canonical order.
+The only completion requirement is a confirmed unit system. The app may confirm
+the phone's own region for somebody who skips the question; it can be changed at any
+time. Everything else can be skipped. Priority duplicates are removed in canonical order.
 
 Missing state is a virtual read-only `not_started` resource at version 0. Saved
 meaningful data is `in_progress`; only successful explicit completion with a
@@ -131,9 +145,9 @@ and never mean iOS/Android permission was requested or granted.
 
 Send the last received `version` as `expected_version`. A save increments once.
 An identical replay may return current state without incrementing. On
-`onboarding_state_conflict`, fetch GET, preserve the user's unsaved intent, show
-that newer state exists, and require a deliberate user decision before another
-save. Never silently overwrite another device.
+`onboarding_state_conflict`, fetch GET and send the same change once more with the new
+version: the newest answer counts. Send only what the person changed, never the whole
+resource, so nothing else is overwritten.
 
 Show a stable loading state while GET is unresolved; do not route to Today from
 cached UI progress. Offline, safe drafts may remain local and clearly unsaved.
@@ -166,7 +180,7 @@ On successful save announce “Setup choices saved.” On completion announce
 PATCH ready-to-complete:
 
 ```json
-{"expected_version":0,"priority_life_areas":["health","focus"],"unit_system":"metric","unit_system_confirmed":true,"currency":"USD","currency_confirmed":true}
+{"expected_version":0,"unit_system":"metric","unit_system_confirmed":true,"about_you":{"height_mm":1702,"weight_grams":70000},"finished_steps":["welcome","body"]}
 ```
 
 Compact mock fixtures (configuration omitted where unchanged):
@@ -174,9 +188,10 @@ Compact mock fixtures (configuration omitted where unchanged):
 ```ts
 const notStarted = { status: 'not_started', version: 0, priority_life_areas: [],
   unit_preference: {value:null,confirmed:false}, currency_preference:{value:null,confirmed:false},
+  about_you:{}, finished_steps:[],
   goals:{}, integration_preferences:{}, notification_preferences:{}, completed_at:null,
   requirements:{priority_life_areas_satisfied:false,unit_system_satisfied:false,currency_satisfied:false,ready_to_complete:false},
-  recommended_next_action:'select_priority_life_areas' };
+  recommended_next_action:'confirm_unit_system' };
 const inProgress = { ...notStarted, status:'in_progress', version:1,
   priority_life_areas:['health'], requirements:{...notStarted.requirements,priority_life_areas_satisfied:true},
   recommended_next_action:'confirm_unit_system' };

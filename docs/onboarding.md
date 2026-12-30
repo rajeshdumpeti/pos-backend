@@ -30,11 +30,23 @@ attached to authentication, account, legal, verification, or onboarding routes.
 
 ## State and invariants
 
-Completion requires exactly: one supported priority area; `metric` or
-`imperial` explicitly confirmed; and an enabled currency explicitly confirmed.
+Completion requires exactly one fact since migration `0018`: `metric` or `imperial`
+confirmed, because weights are shown in it. Every question can be skipped. Life areas and
+currency are still accepted and returned, but the app no longer asks for them.
 Enabled currencies are `USD`, `INR`, `CAD`, `GBP`, `EUR`, and `AUD`. Priorities
 are `health`, `nutrition`, `fitness`, `focus`, `money`, `habits`, and `sleep`.
 Duplicate priorities are returned once in canonical order.
+
+`about_you` holds what a person tells about themselves, all optional: `chosen_parts`,
+`height_mm`, `weight_grams`, `birth_year`, `main_goal`, `activity_level`, `wake_minute` and
+`sleep_minute` (minutes after midnight on the phone's clock). A field that is not sent stays, and
+`null` takes the answer away. This is personal health data: it is never logged, is returned only to
+its owner, and goes with the account (`ON DELETE CASCADE`).
+
+`finished_steps` is the list of pages a person finished, by name. The app owns the names
+(`^[a-z][a-z0-9_]{0,31}$`, 40 at most), so a new page, for example Apple Health, needs no server
+change. Sent names are added, never removed. The app opens the first page of its own order that is
+not in the list. Both fields can also change after completion.
 
 Goals, integration intent, notification preferences, and a first routine are
 optional. Goal JSON is accepted only through strict typed API models and is
@@ -52,8 +64,8 @@ Status is derived, never client-set. A row is `completed` only when its non-null
 server completion timestamp and every required completion fact pass strict
 reconstruction. Meaningful saved data without valid completion is `in_progress`;
 no confirmed or optional meaningful data is `not_started`. Missing rows are
-virtual version-0 `not_started` resources. GET is read-only. Screen and carousel
-numbers are not accepted or persisted.
+virtual version-0 `not_started` resources. GET is read-only. Page numbers are
+not accepted or persisted, only names, because an order can change.
 
 `onboarding_states.completed_at` is authoritative only as part of the complete
 validated invariant; a missing or corrupt row can never satisfy completion.
@@ -91,7 +103,9 @@ flag in one Unit-of-Work commit, and is idempotent after completion.
 PostgreSQL enforces one row per account through the primary/foreign key, cascades
 account deletion, and checks version, confirmation/value consistency, and the
 database-representable completed-state requirements.
-Migration `0005_authoritative_onboarding` is reversible. Existing
+Migrations `0005_authoritative_onboarding` and `0018_onboarding_about_you` are reversible. Going
+back below `0018` drops the new answers, and whoever finished without life areas or currency is
+asked again. Existing
 accounts are not backfilled; no row means incomplete.
 
 Live PostgreSQL locks, constraints, and migration behavior are claimed only
@@ -125,7 +139,7 @@ database or authentication secrets are absent; the endpoint then fails closed as
 1. Upgrade a guarded disposable PostgreSQL database to Alembic head.
 2. Register, verify, and sign in through the existing authentication flow.
 3. GET onboarding with the bearer token; confirm version 0 and `not_started`.
-4. PATCH priorities, confirmed unit, and confirmed currency with version 0.
+4. PATCH a confirmed unit, `about_you` and `finished_steps` with version 0.
 5. Retry a differing PATCH with version 0; confirm 409 conflict.
 6. POST completion with the returned version; confirm a server timestamp and
    `completed`, with no tokens in the response.

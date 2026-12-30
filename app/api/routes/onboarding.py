@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.errors import documented_errors
 from app.api.onboarding_schemas import (
     CONFIGURATION,
+    AboutYouResponse,
     CompleteOnboardingRequest,
     CurrencyPreferenceResponse,
     IntegrationPreferencesResponse,
@@ -86,7 +87,11 @@ def create_onboarding_router(
         no_store(response)
         assert service is not None
         changes = payload.model_dump(exclude={"expected_version"}, exclude_unset=True)
+        # Storage values drop null. In "about you" null has a meaning: take the answer away.
+        about_you = changes.pop("about_you", None)
         changes = _storage_values(changes)
+        if about_you is not None:
+            changes["about_you"] = about_you
         state = service.update(
             account_id,
             OnboardingUpdate(payload.expected_version, changes),
@@ -170,6 +175,8 @@ def _response(state: OnboardingState) -> OnboardingResponse:
         notification_preferences=NotificationPreferencesResponse(
             **state.notification_preferences
         ),
+        about_you=AboutYouResponse(**state.about_you),
+        finished_steps=list(state.finished_steps),
         requirements=RequirementsResponse(
             priority_life_areas_satisfied=bool(state.priority_life_areas),
             unit_system_satisfied=bool(
