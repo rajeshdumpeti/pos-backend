@@ -36,6 +36,7 @@ from app.infrastructure.authentication.unit_of_work import (
 from app.infrastructure.database import create_session_factory
 from app.infrastructure.database_diagnostics import raise_safe_database_error
 from app.infrastructure.focus_models import FocusRoundModel
+from app.infrastructure.food_models import FoodEntryModel
 from app.infrastructure.onboarding_models import OnboardingStateModel
 from app.infrastructure.planning_models import PlanItemModel
 from app.infrastructure.program_models import ProgramModel
@@ -134,6 +135,11 @@ class SqlAlchemyProfileRepository:
             focus_minutes=int(seconds) // 60,
             reviews=count(ReviewWeekModel, ReviewWeekModel.reviewed_at.is_not(None)),
             programs=count(ProgramModel),
+            food_days=self._run(
+                select(func.count(FoodEntryModel.local_date.distinct())).where(
+                    FoodEntryModel.user_account_id == account_id
+                )
+            ).scalar_one(),
         )
 
     def tries(self, account_id: UUID) -> PasswordTries | None:

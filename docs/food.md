@@ -69,9 +69,10 @@ Four new tables (`0019_food`): `food_settings`, `food_entries`, `food_own_foods`
 health data, so logs carry an operation name and a request ID only. The privacy policy must mention
 food, goals and what is not eaten before anyone else uses Food.
 
-## Not built yet
+## In the other parts
 
-Food in Review and in the summary before deleting an account.
+- Review: the app reads the entries of a week from here. A week with only food can be opened too.
+- Deleting an account: the summary counts the days with food, never what was eaten.
 
 ## Reverting
 

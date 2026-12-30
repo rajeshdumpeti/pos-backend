@@ -153,7 +153,7 @@ def test_only_known_fields_can_change(body):
 
 def test_the_summary_is_only_numbers():
     service = MagicMock()
-    service.deletion_summary.return_value = DeletionSummary(214, 38, 61, 540, 12, 1)
+    service.deletion_summary.return_value = DeletionSummary(214, 38, 61, 540, 12, 1, 9)
     assert call(client(service), "get", "/deletion-summary").json() == {
         "tasks": 214,
         "workouts": 38,
@@ -161,6 +161,7 @@ def test_the_summary_is_only_numbers():
         "focus_minutes": 540,
         "reviews": 12,
         "programs": 1,
+        "food_days": 9,
     }
 
 

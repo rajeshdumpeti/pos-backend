@@ -70,6 +70,7 @@ class DeletionSummary:
     focus_minutes: int
     reviews: int
     programs: int
+    food_days: int
 
 
 def clean_name(value: str) -> str:

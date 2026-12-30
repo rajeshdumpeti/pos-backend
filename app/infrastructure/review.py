@@ -36,6 +36,7 @@ from app.infrastructure.database_diagnostics import (
 )
 from app.infrastructure.focus import SqlAlchemyFocusRepository
 from app.infrastructure.focus_models import FocusRoundModel
+from app.infrastructure.food_models import FoodEntryModel
 from app.infrastructure.onboarding import SqlAlchemyOnboardingUnitOfWork
 from app.infrastructure.planning import SqlAlchemyPlanRepository
 from app.infrastructure.planning_models import PlanItemModel, PlanItemMoveModel
@@ -300,6 +301,7 @@ class SqlAlchemyReviewRepository:
             (WaterDayModel, WaterDayModel.local_date),
             (FocusRoundModel, FocusRoundModel.local_date),
             (WorkoutModel, WorkoutModel.local_date),
+            (FoodEntryModel, FoodEntryModel.local_date),
         )
         return bool(
             self._session.scalar(
