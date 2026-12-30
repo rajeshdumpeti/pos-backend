@@ -71,6 +71,7 @@ class AccountDeletionSummaryResponse(ClosedSchema):
     focus_minutes: int = Field(ge=0)
     reviews: int = Field(ge=0)
     programs: int = Field(ge=0)
+    food_days: int = Field(ge=0)
 
     @classmethod
     def build(cls, summary: DeletionSummary) -> "AccountDeletionSummaryResponse":
@@ -81,6 +82,7 @@ class AccountDeletionSummaryResponse(ClosedSchema):
             focus_minutes=summary.focus_minutes,
             reviews=summary.reviews,
             programs=summary.programs,
+            food_days=summary.food_days,
         )
 
 

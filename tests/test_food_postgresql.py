@@ -41,7 +41,9 @@ from app.infrastructure.food_models import (
     OwnFoodModel,
     SavedMealModel,
 )
+from app.infrastructure.profile import SqlAlchemyProfileRepository
 from app.infrastructure.relational import RELATIONAL_METADATA
+from app.infrastructure.review import SqlAlchemyReviewRepository
 from tests.postgresql_support import (
     bind_alembic_to_test_database,
     upgrade_test_database,
@@ -302,3 +304,19 @@ def test_packaged_foods_are_replaced_all_at_once_and_found_by_brand(engine, food
     with pytest.raises(Exception):  # noqa: B017
         fill(product("x", "Broken", "broken"))
     assert len(names("quest")) == 2
+
+
+def test_other_parts_know_the_days_with_food(engine, food):
+    account, other = _active_account(engine), _active_account(engine)
+    food.save_settings(account, GOALS, RID)
+    first = TODAY - timedelta(days=8)
+    # Two foods on one day are one day.
+    save(food, account, eaten(local_date=first), eaten(local_date=first), eaten())
+    with Session(engine) as session:
+        profile = SqlAlchemyProfileRepository(session)
+        assert profile.summary(account).food_days == 2
+        assert profile.summary(other).food_days == 0
+        review = SqlAlchemyReviewRepository(session)
+        assert review.has_records_before(account, TODAY) is True
+        assert review.has_records_before(account, first) is False
+        assert review.has_records_before(other, TODAY) is False
