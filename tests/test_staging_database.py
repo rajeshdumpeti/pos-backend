@@ -20,7 +20,7 @@ from app.main import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "postgresql+psycopg://test-user:test-secret@pooler.invalid:5432/postgres"
-HEAD = "0017_workout_steps"
+HEAD = "0018_onboarding_about_you"
 
 
 @pytest.fixture

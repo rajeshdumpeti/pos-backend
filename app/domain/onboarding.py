@@ -1,5 +1,6 @@
 """Framework-independent onboarding contract and derived-state policy."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -79,6 +80,46 @@ GOAL_FIELDS = (
 )
 
 
+class AppPart(StrEnum):
+    """What the person wants to use. It only decides the order in which POS shows its parts."""
+
+    DAY = "day"
+    WORKOUT = "workout"
+    WATER = "water"
+    FOCUS = "focus"
+    GOALS = "goals"
+    FOOD = "food"
+
+
+class MainGoal(StrEnum):
+    LOSE_WEIGHT = "lose_weight"
+    BUILD_MUSCLE = "build_muscle"
+    STAY_FIT = "stay_fit"
+    GET_MORE_DONE = "get_more_done"
+
+
+class ActivityLevel(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+APP_PARTS = tuple(item.value for item in AppPart)
+MAIN_GOALS = tuple(item.value for item in MainGoal)
+ACTIVITY_LEVELS = tuple(item.value for item in ActivityLevel)
+# Whole millimetres, grams and minutes: exact, and the same in every unit system.
+ABOUT_YOU_RANGES = {
+    "height_mm": (1000, 2500),
+    "weight_grams": (25_000, 350_000),
+    "birth_year": (1900, 2100),
+    "wake_minute": (0, 1439),
+    "sleep_minute": (0, 1439),
+}
+# The app names its pages, so a new page needs no change here. Never a number: an order can change.
+FINISHED_STEP = re.compile(r"[a-z][a-z0-9_]{0,31}")
+MAX_FINISHED_STEPS = 40
+
+
 @dataclass(frozen=True, slots=True)
 class OnboardingState:
     user_account_id: UUID
@@ -91,6 +132,8 @@ class OnboardingState:
     goals: dict[str, Any] = field(default_factory=dict)
     integration_preferences: dict[str, str] = field(default_factory=dict)
     notification_preferences: dict[str, str] = field(default_factory=dict)
+    about_you: dict[str, Any] = field(default_factory=dict)
+    finished_steps: tuple[str, ...] = ()
     completed_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -98,13 +141,8 @@ class OnboardingState:
 
     @property
     def ready_to_complete(self) -> bool:
-        return bool(
-            self.priority_life_areas
-            and self.unit_system in UNIT_SYSTEMS
-            and self.unit_system_confirmed
-            and self.currency in CURRENCIES
-            and self.currency_confirmed
-        )
+        """Every question can be skipped. Only the unit is needed, because weights are shown in it."""
+        return self.unit_system in UNIT_SYSTEMS and self.unit_system_confirmed
 
     @property
     def is_complete(self) -> bool:
@@ -128,18 +166,16 @@ class OnboardingState:
             or self.goals
             or self.integration_preferences
             or self.notification_preferences
+            or self.about_you
+            or self.finished_steps
         )
 
     @property
     def recommended_next_action(self) -> str:
         if self.is_complete:
             return "onboarding_completed"
-        if not self.priority_life_areas:
-            return "select_priority_life_areas"
-        if not (self.unit_system in UNIT_SYSTEMS and self.unit_system_confirmed):
+        if not self.ready_to_complete:
             return "confirm_unit_system"
-        if not (self.currency in CURRENCIES and self.currency_confirmed):
-            return "confirm_currency"
         return "complete_onboarding"
 
 
@@ -150,6 +186,13 @@ def normalize_priorities(values: list[str] | tuple[str, ...]) -> tuple[str, ...]
     if unknown:
         raise ValueError("Unsupported priority life area")
     return tuple(value for value in PRIORITY_LIFE_AREAS if value in selected)
+
+
+def add_finished_steps(
+    current: tuple[str, ...], added: list[str] | tuple[str, ...]
+) -> tuple[str, ...]:
+    """Pages are only ever added, each once, in the order in which they were finished."""
+    return tuple(dict.fromkeys((*current, *added)))
 
 
 def decimal_to_storage(value: Decimal) -> str:
@@ -238,6 +281,8 @@ def validate_persisted_state(state: OnboardingState) -> OnboardingState:
             goals=goals,
             integration_preferences=integrations,
             notification_preferences=notifications,
+            about_you=_validate_about_you(state.about_you),
+            finished_steps=_validate_steps(state.finished_steps),
             completed_at=state.completed_at,
             created_at=state.created_at,
             updated_at=state.updated_at,
@@ -341,6 +386,44 @@ def _validate_goals(value: Any) -> dict[str, Any]:
         elif key == "target_sleep_minutes":
             result[key] = _integer(item, 1, 1440)
     return result
+
+
+def _validate_about_you(value: Any) -> dict[str, Any]:
+    choices = {"main_goal": MAIN_GOALS, "activity_level": ACTIVITY_LEVELS}
+    known = {*ABOUT_YOU_RANGES, *choices, "chosen_parts"}
+    if not isinstance(value, dict) or set(value).difference(known):
+        raise CorruptOnboardingStateError("Persisted onboarding state is invalid")
+    result: dict[str, Any] = {}
+    for key, item in value.items():
+        if key in ABOUT_YOU_RANGES:
+            result[key] = _integer(item, *ABOUT_YOU_RANGES[key])
+        elif key in choices:
+            if item not in choices[key]:
+                raise CorruptOnboardingStateError(
+                    "Persisted onboarding state is invalid"
+                )
+            result[key] = item
+        else:
+            if not isinstance(item, list) or set(item).difference(APP_PARTS):
+                raise CorruptOnboardingStateError(
+                    "Persisted onboarding state is invalid"
+                )
+            result[key] = [part for part in APP_PARTS if part in item]
+    return result
+
+
+def _validate_steps(value: Any) -> tuple[str, ...]:
+    if (
+        not isinstance(value, tuple)
+        or len(value) > MAX_FINISHED_STEPS
+        or len(set(value)) != len(value)
+        or any(
+            not isinstance(step, str) or FINISHED_STEP.fullmatch(step) is None
+            for step in value
+        )
+    ):
+        raise CorruptOnboardingStateError("Persisted onboarding state is invalid")
+    return value
 
 
 def _validate_preferences(

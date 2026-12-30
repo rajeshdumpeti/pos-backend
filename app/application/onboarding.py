@@ -12,6 +12,7 @@ from app.domain.authentication import AccountStatus
 from app.domain.onboarding import (
     CorruptOnboardingStateError,
     OnboardingState,
+    add_finished_steps,
     normalize_priorities,
     validate_persisted_state,
 )
@@ -311,6 +312,16 @@ class OnboardingService:
                     **getattr(current, field_name),
                     **values[field_name],
                 }
+        if "about_you" in values:
+            # A value of None takes the answer away again.
+            merged = {**current.about_you, **values["about_you"]}
+            values["about_you"] = {
+                key: value for key, value in merged.items() if value is not None
+            }
+        if "finished_steps" in values:
+            values["finished_steps"] = add_finished_steps(
+                current.finished_steps, values["finished_steps"]
+            )
         if "priority_life_areas" in values:
             values["priority_life_areas"] = normalize_priorities(
                 values["priority_life_areas"]

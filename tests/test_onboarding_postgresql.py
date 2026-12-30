@@ -5,6 +5,10 @@ from datetime import UTC, datetime
 import os
 from uuid import uuid4
 
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
 from pydantic import SecretStr
 import pytest
 from sqlalchemy import func, select, text
@@ -27,7 +31,10 @@ from app.infrastructure.onboarding import (
 )
 from app.domain.onboarding import OnboardingState
 from app.infrastructure.relational import RELATIONAL_METADATA
-from tests.postgresql_support import upgrade_test_database
+from tests.postgresql_support import (
+    bind_alembic_to_test_database,
+    upgrade_test_database,
+)
 
 
 TEST_URL = os.environ.get("POS_TEST_DATABASE_URL")
@@ -280,11 +287,11 @@ def test_completion_projection_failure_rolls_back_both_changes(engine):
 @pytest.mark.parametrize(
     "changes",
     [
-        {"priority_life_areas": []},
         {"unit_system": None},
         {"unit_system_confirmed": False},
         {"currency": None},
-        {"currency_confirmed": False},
+        {"about_you": []},
+        {"finished_steps": {}},
     ],
 )
 def test_database_rejects_completed_state_without_required_facts(engine, changes):
@@ -342,3 +349,49 @@ def test_foreign_key_integrity_failure_is_not_misclassified_as_conflict(engine):
         with pytest.raises(OnboardingDependencyUnavailableError):
             repository.add(state)
         session.rollback()
+
+
+def test_new_answers_round_trip_and_older_code_asks_again(engine):
+    service = _service(engine)
+    fresh, old = _active_account(engine), _active_account(engine)
+    unit = {"unit_system": "metric", "unit_system_confirmed": True}
+    about = {"height_mm": 1702, "weight_grams": 70_000, "chosen_parts": ["day"]}
+    service.update(
+        fresh,
+        OnboardingUpdate(
+            0, {**unit, "about_you": about, "finished_steps": ["welcome", "ready"]}
+        ),
+        "postgres-about",
+    )
+    saved = service.complete(fresh, 1, "postgres-about")
+    assert service.get(fresh, "postgres-about") == saved
+    assert saved.about_you == about and saved.finished_steps == ("welcome", "ready")
+    service.update(
+        old,
+        OnboardingUpdate(
+            0,
+            {
+                **unit,
+                "priority_life_areas": ["health"],
+                "currency": "USD",
+                "currency_confirmed": True,
+            },
+        ),
+        "postgres-old",
+    )
+    service.complete(old, 1, "postgres-old")
+    with bind_alembic_to_test_database(TEST_URL):
+        command.downgrade(Config("alembic.ini"), "0017_workout_steps")
+        command.upgrade(Config("alembic.ini"), "head")
+    assert not service.get(fresh, "postgres-after").is_complete
+    assert service.get(old, "postgres-after").is_complete
+
+
+def test_onboarding_migration_matches_the_models(engine):
+    with engine.connect() as connection:
+        assert (
+            compare_metadata(
+                MigrationContext.configure(connection), RELATIONAL_METADATA
+            )
+            == []
+        )

@@ -59,6 +59,26 @@ class OnboardingGoals(StrictModel):
     budget_target: BudgetValue | None = None
 
 
+class AboutYou(StrictModel):
+    """Only the fields that are sent change. null takes an answer away again."""
+
+    chosen_parts: (
+        list[Literal["day", "workout", "water", "focus", "goals", "food"]] | None
+    ) = Field(default=None, max_length=6)
+    height_mm: int | None = Field(default=None, ge=1000, le=2500)
+    weight_grams: int | None = Field(default=None, ge=25_000, le=350_000)
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
+    main_goal: (
+        Literal["lose_weight", "build_muscle", "stay_fit", "get_more_done"] | None
+    ) = None
+    activity_level: Literal["low", "medium", "high"] | None = None
+    wake_minute: int | None = Field(default=None, ge=0, le=1439)
+    sleep_minute: int | None = Field(default=None, ge=0, le=1439)
+
+
+FinishedStep = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
+
+
 class OnboardingPatchRequest(StrictModel):
     expected_version: int = Field(ge=0)
     priority_life_areas: (
@@ -102,6 +122,14 @@ class OnboardingPatchRequest(StrictModel):
         ]
         | None
     ) = None
+
+    about_you: AboutYou | None = None
+    finished_steps: list[FinishedStep] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=40,
+        description="Pages finished now. They are added to the ones already finished.",
+    )
 
     @model_validator(mode="after")
     def require_change(self) -> "OnboardingPatchRequest":
@@ -169,6 +197,21 @@ class NotificationPreferencesResponse(StrictResponseModel):
     weekly_reflection: Literal["enabled", "disabled", "deferred"] | None = None
 
 
+class AboutYouResponse(StrictResponseModel):
+    chosen_parts: (
+        list[Literal["day", "workout", "water", "focus", "goals", "food"]] | None
+    ) = None
+    height_mm: int | None = None
+    weight_grams: int | None = None
+    birth_year: int | None = None
+    main_goal: (
+        Literal["lose_weight", "build_muscle", "stay_fit", "get_more_done"] | None
+    ) = None
+    activity_level: Literal["low", "medium", "high"] | None = None
+    wake_minute: int | None = None
+    sleep_minute: int | None = None
+
+
 class RequirementsResponse(StrictResponseModel):
     priority_life_areas_satisfied: bool
     unit_system_satisfied: bool
@@ -229,6 +272,8 @@ class OnboardingResponse(StrictResponseModel):
     goals: OnboardingGoalsResponse
     integration_preferences: IntegrationPreferencesResponse
     notification_preferences: NotificationPreferencesResponse
+    about_you: AboutYouResponse
+    finished_steps: list[str]
     requirements: RequirementsResponse
     recommended_next_action: Literal[
         "select_priority_life_areas",

@@ -126,6 +126,8 @@ def _values(state: OnboardingState) -> dict[str, Any]:
         "goals": state.goals,
         "integration_preferences": state.integration_preferences,
         "notification_preferences": state.notification_preferences,
+        "about_you": state.about_you,
+        "finished_steps": list(state.finished_steps),
         "completed_at": state.completed_at,
         "created_at": state.created_at,
         "updated_at": state.updated_at,
